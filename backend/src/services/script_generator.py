@@ -8,7 +8,7 @@ import logging
 from openai import OpenAI
 
 from config import Configuration
-from errors import DeepCastError
+from errors import VoxRecError
 from models import SummaryState
 from prompts import script_blueprint_instructions, script_writer_instructions
 from services.llm import LLMClient
@@ -252,7 +252,7 @@ class ScriptGenerationService:
 
             logger.info("Generated script with %d dialogue turns.", len(valid_script))
             return valid_script
-        except DeepCastError as e:
+        except VoxRecError as e:
             logger.error("Script generation failed: %s", e)
             return []
         except Exception as e:
@@ -311,7 +311,7 @@ class ScriptGenerationService:
                     result.get("title", "untitled"),
                 )
                 return result
-        except DeepCastError as e:
+        except VoxRecError as e:
             logger.warning("Podcast blueprint generation failed; falling back to direct script generation: %s", e)
         return None
 

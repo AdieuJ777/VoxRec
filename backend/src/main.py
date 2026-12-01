@@ -35,7 +35,7 @@ from pydantic import BaseModel, Field
 
 from agent import DeepResearchAgent
 from config import Configuration
-from errors import DeepCastError
+from errors import VoxRecError
 
 # 添加控制台日志处理程序
 logger.add(
@@ -310,7 +310,7 @@ def create_app() -> FastAPI:
         # 关闭时清理
         _active_agent["current"] = None
 
-    app = FastAPI(title="DeepCast - 自动播客生成智能体", lifespan=lifespan)
+    app = FastAPI(title="VoxRec - 自动播客生成智能体", lifespan=lifespan)
 
     # 从配置读取 CORS 允许的源，避免生产环境使用通配符
     _startup_config = Configuration.from_env()
@@ -458,7 +458,7 @@ def create_app() -> FastAPI:
                             logger.info("Generator stopped: cancel detected")
                             break
                         loop.call_soon_threadsafe(event_queue.put_nowait, event)
-                except DeepCastError as exc:
+                except VoxRecError as exc:
                     logger.warning("Business error in generator: %s", exc)
                     loop.call_soon_threadsafe(
                         event_queue.put_nowait,

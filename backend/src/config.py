@@ -28,7 +28,7 @@ class SearchAPI(Enum):
 
 
 class Configuration(BaseModel):
-    """DeepCast Agent Configuration."""
+    """VoxRec Agent Configuration."""
 
     max_web_research_loops: int = Field(
         default=3,

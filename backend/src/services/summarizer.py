@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator
 from openai import OpenAI
 
 from config import Configuration
-from errors import DeepCastError
+from errors import VoxRecError
 from models import SummaryState, TodoItem
 from prompts import task_summarizer_system_prompt
 from services.llm import LLMClient
@@ -35,7 +35,7 @@ class SummarizationService:
                 task_summarizer_system_prompt.strip(),
                 prompt,
             )
-        except DeepCastError:
+        except VoxRecError:
             return "暂无可用信息"
 
         summary_text = response.strip()

@@ -8,7 +8,7 @@
             <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
               <span class="text-lg">🎙️</span>
             </div>
-            <span class="text-xl font-bold text-white tracking-tight">DeepCast</span>
+            <span class="text-xl font-bold text-white tracking-tight">VoxRec</span>
           </div>
           <div class="flex items-center gap-2">
             <button v-if="reportReady" class="nav-action-btn text-blue-300" @click="$emit('downloadReport')" aria-label="下载研究报告">
@@ -142,7 +142,7 @@
                 </svg>
               </div>
               <div class="min-w-0">
-                <p class="mp3-file-name">{{ podcastReady ? "DeepCast 播客成片.mp3" : "等待音频合成完成" }}</p>
+                <p class="mp3-file-name">{{ podcastReady ? "VoxRec 播客成片.mp3" : "等待音频合成完成" }}</p>
                 <p class="mp3-file-meta">{{ podcastReady ? "可以试听、下载或进入完整播放器" : "完成后会自动出现播放控件" }}</p>
               </div>
             </div>

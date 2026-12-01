@@ -8,7 +8,7 @@ from typing import Any
 from openai import OpenAI
 
 from config import Configuration
-from errors import DeepCastError
+from errors import VoxRecError
 from models import SummaryState, TodoItem
 from prompts import (
     get_current_date,
@@ -149,7 +149,7 @@ class PlanningService:
                 schema_name="research_tasks",
                 timeout=self._config.llm_long_timeout,
             )
-        except DeepCastError as exc:
+        except VoxRecError as exc:
             logger.warning("Planner failed; using fallback task: %s", exc)
             fallback = self.create_fallback_task(state)
             state.todo_items = [fallback]
@@ -229,7 +229,7 @@ class PlanningService:
                 timeout=self._config.llm_long_timeout,
                 response_transform=self._normalize_refine_result,
             )
-        except DeepCastError as exc:
+        except VoxRecError as exc:
             logger.warning("Refine analysis failed; stopping refinement: %s", exc)
             return False, "分析失败，停止精炼", []
 

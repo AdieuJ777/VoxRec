@@ -10,7 +10,7 @@ except ModuleNotFoundError:
     load_dotenv = None
 
 """
-DeepCast 项目使用 pydub 库将多个 TTS 生成的音频片段（MP3）合成为最终的播客文件。
+VoxRec 项目使用 pydub 库将多个 TTS 生成的音频片段（MP3）合成为最终的播客文件。
 pydub 底层依赖 ffmpeg 进行音频格式转换和处理（特别是 MP3 导出）。
 因此，必须确保系统已安装 ffmpeg 且 Python 环境能正确找到其路径。
 此脚本用于验证 ffmpeg 是否配置正确且能被 pydub 调用。

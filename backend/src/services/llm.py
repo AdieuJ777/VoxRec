@@ -16,18 +16,18 @@ from openai import (
     RateLimitError,
 )
 
-from errors import DeepCastError
+from errors import VoxRecError
 
 logger = logging.getLogger(__name__)
 
 RETRYABLE_STATUS_CODES = {408, 409, 425, 429, 500, 502, 503, 504}
 
 
-class EmptyLLMResponseError(DeepCastError):
+class EmptyLLMResponseError(VoxRecError):
     """LLM 请求成功但返回了空 content，适合作为临时失败重试。"""
 
 
-class StructuredOutputError(DeepCastError):
+class StructuredOutputError(VoxRecError):
     """LLM 返回的结构化输出无法解析或未通过 schema 校验。"""
 
 
@@ -240,7 +240,7 @@ def call_llm(
             raise EmptyLLMResponseError("LLM completion returned empty content")
         return content
 
-    # 重试耗尽后，run_with_retry 会再次抛出 EmptyLLMResponseError（已是 DeepCastError 子类），
+    # 重试耗尽后，run_with_retry 会再次抛出 EmptyLLMResponseError（已是 VoxRecError 子类），
     # 让调用方根据语义自行决定兜底（如 reporter 把空响应视为生成失败）。
     return run_with_retry(
         create_completion,
@@ -269,7 +269,7 @@ def call_llm_json(
     """使用 DeepSeek JSON Output 调用 LLM，返回解析后的 JSON 对象。
 
     重试耗尽后抛出 ``EmptyLLMResponseError``（空内容）或 ``StructuredOutputError``
-    （无法解析或 schema 不匹配），二者均为 ``DeepCastError`` 子类，可被 SSE 层统一捕获。
+    （无法解析或 schema 不匹配），二者均为 ``VoxRecError`` 子类，可被 SSE 层统一捕获。
     """
     json_mode_hint = build_json_mode_instructions(json_schema)
     system_prompt = f"{system_prompt.strip()}\n\n{json_mode_hint}"
@@ -314,7 +314,7 @@ def call_llm_json(
             raise StructuredOutputError("Structured output failed schema validation")
         return parsed
 
-    # 重试耗尽后抛出 EmptyLLMResponseError / StructuredOutputError（均为 DeepCastError 子类），
+    # 重试耗尽后抛出 EmptyLLMResponseError / StructuredOutputError（均为 VoxRecError 子类），
     # 调用方可按需捕获并决定是否走兜底路径。
     return run_with_retry(
         create_json_completion,
@@ -385,7 +385,7 @@ class LLMClient:
 
     ``chat_text`` / ``stream_text`` 重试耗尽后会抛出 ``EmptyLLMResponseError``；
     ``chat_json`` 会抛出 ``EmptyLLMResponseError`` 或 ``StructuredOutputError``。
-    二者均为 ``DeepCastError`` 子类，可被 SSE 层统一捕获。
+    二者均为 ``VoxRecError`` 子类，可被 SSE 层统一捕获。
     """
 
     def __init__(self, client: OpenAI, config: Configuration) -> None:

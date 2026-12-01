@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 from config import Configuration
-from errors import DeepCastError
+from errors import VoxRecError
 from models import SummaryState
 from prompts import (
     report_critic_instructions,
@@ -322,7 +322,7 @@ class ReportingService:
                 enable_thinking=True,
                 timeout=self._config.llm_long_timeout,
             )
-        except DeepCastError as exc:
+        except VoxRecError as exc:
             logger.warning("Report outline generation failed; falling back to direct report generation: %s", exc)
             return None
 
@@ -490,7 +490,7 @@ class ReportingService:
                 enable_thinking=True,
                 timeout=self._config.llm_long_timeout,
             )
-        except DeepCastError as exc:
+        except VoxRecError as exc:
             logger.warning("Report critique failed: %s", exc)
             return None
 
@@ -536,7 +536,7 @@ class ReportingService:
                 enable_thinking=True,
                 timeout=self._config.llm_long_timeout,
             )
-        except DeepCastError as exc:
+        except VoxRecError as exc:
             logger.warning("Report refinement failed; keeping previous version: %s", exc)
             return report
 

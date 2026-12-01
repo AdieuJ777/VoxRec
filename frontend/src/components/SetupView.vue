@@ -12,7 +12,7 @@
         <div class="inline-flex items-center justify-center w-16 h-16 rounded-[18px] bg-gradient-to-br from-blue-500 via-indigo-500 to-purple-600 shadow-2xl shadow-blue-500/20 mb-4 ring-1 ring-white/10">
           <span class="text-3xl">🎙️</span>
         </div>
-        <h1 class="text-4xl font-bold mb-2 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-400 to-purple-400 tracking-tight">DeepCast</h1>
+        <h1 class="text-4xl font-bold mb-2 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-400 to-purple-400 tracking-tight">VoxRec</h1>
         <p class="text-base text-gray-400 font-light">进行深度研究并转化为引人入胜的播客</p>
       </div>
 

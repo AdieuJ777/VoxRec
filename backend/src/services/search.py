@@ -9,7 +9,7 @@ from typing import Any
 from openai import OpenAI
 
 from config import Configuration
-from errors import DeepCastError, SearchError
+from errors import SearchError, VoxRecError
 from prompts import search_result_filter_instructions
 from services.llm import LLMClient, run_with_retry
 from utils import (
@@ -263,7 +263,7 @@ def filter_search_results(
             FILTER_JSON_SCHEMA,
             schema_name="search_filter",
         )
-    except DeepCastError as exc:
+    except VoxRecError as exc:
         logger.warning("Search filter failed; keeping all results: %s", exc)
         return results
 

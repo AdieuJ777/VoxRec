@@ -18,7 +18,7 @@
       <div class="flex-1 text-center">
         <div class="inline-flex items-center gap-2 px-3 py-0.5 rounded-md bg-white/[0.03]">
           <svg class="w-3 h-3 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-          <span class="text-[13px] font-medium text-gray-500 tracking-wide">deepcast — {{ logs.length }} lines</span>
+          <span class="text-[13px] font-medium text-gray-500 tracking-wide">voxrec — {{ logs.length }} lines</span>
         </div>
       </div>
       <!-- Placeholder for symmetry -->
@@ -28,7 +28,7 @@
     <div class="term-body custom-scrollbar" ref="logContainer" style="height: calc(100% - 48px);">
       <!-- Welcome Message -->
       <div v-if="logs.length === 0 && !isWaiting" class="term-welcome">
-        <span class="term-prompt-user">deepcast</span><span class="text-gray-500">@</span><span class="term-prompt-host">studio</span>
+        <span class="term-prompt-user">voxrec</span><span class="text-gray-500">@</span><span class="term-prompt-host">studio</span>
         <span class="text-gray-500 mx-1">~</span>
         <span class="term-prompt-cmd">ready</span>
         <span class="term-cursor"></span>

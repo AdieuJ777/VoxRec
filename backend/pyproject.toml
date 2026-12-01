@@ -1,5 +1,5 @@
 [project]
-name = "deepcast"
+name = "voxrec"
 version = "0.0.1"
 description = "Automated podcast generation agent with deep research capabilities."
 authors = [

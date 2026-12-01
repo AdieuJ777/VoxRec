@@ -192,7 +192,7 @@ async function startProduction() {
   abortController = new AbortController();
   startWaitingAnimation();
 
-  addLog("🚀 启动 DeepCast 制作流程...");
+  addLog("🚀 启动 VoxRec 制作流程...");
   addLog(`📌 主题: ${form.topic}`);
   addLog(
     `⚙️ 搜索: ${form.searchDepth === "quick" ? "快速" : "深度"} / 时长: ${durationLabel(form.podcastDuration)} / 风格: ${styleLabel(form.podcastStyle)} / 片头 BGM: ${form.enableIntroBgm ? "开启" : "关闭"}`
@@ -511,7 +511,7 @@ function downloadReport() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "DeepCast深度研究报告.md";
+  a.download = "VoxRec深度研究报告.md";
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

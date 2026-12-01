@@ -23,7 +23,7 @@ def _duration_ms(path: Path) -> int:
 
 
 def main() -> None:
-    with tempfile.TemporaryDirectory(prefix="deepcast_bgm_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="voxrec_bgm_") as tmp:
         tmp_dir = Path(tmp)
         bgm_path = tmp_dir / "intro_bgm.wav"
         seg1_path = tmp_dir / "voice_001.wav"

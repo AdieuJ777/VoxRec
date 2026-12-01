@@ -340,7 +340,7 @@ wheels = [
 ]
 
 [[package]]
-name = "deepcast"
+name = "voxrec"
 version = "0.0.1"
 source = { editable = "." }
 dependencies = [

@@ -8,7 +8,7 @@
             <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
               <span class="text-lg">🎙️</span>
             </div>
-            <span class="text-xl font-bold text-white tracking-tight">DeepCast</span>
+            <span class="text-xl font-bold text-white tracking-tight">VoxRec</span>
           </div>
           <div class="flex items-center gap-2">
             <button class="player-nav-btn text-blue-300" @click="$emit('downloadReport')" aria-label="下载研究报告">
@@ -51,7 +51,7 @@
             <div class="p-6">
               <div class="text-center mb-5">
                 <h2 class="text-xl font-bold text-white leading-tight mb-1.5">{{ topic }}</h2>
-                <p class="text-xs font-medium text-gray-500 tracking-[0.2em] uppercase">DeepCast Original</p>
+                <p class="text-xs font-medium text-gray-500 tracking-[0.2em] uppercase">VoxRec Original</p>
               </div>
 
               <!-- Audio Player -->

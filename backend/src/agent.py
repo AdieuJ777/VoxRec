@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from openai import OpenAI
 
 from config import Configuration
-from errors import AudioSynthesisError, DeepCastError, ReportError, ScriptError
+from errors import AudioSynthesisError, ReportError, ScriptError, VoxRecError
 from models import SummaryState, SummaryStateOutput, TodoItem
 from services.audio_generator import AudioGenerationService
 from services.audio_synthesizer import PodcastSynthesisService
@@ -254,7 +254,7 @@ class DeepResearchAgent:
         # Phase 2: 报告生成（含 Self-Refine 精炼）
         try:
             yield from self._stream_report_phase(state)
-        except DeepCastError as exc:
+        except VoxRecError as exc:
             yield {"type": "error", "detail": str(exc)}
             return
         if self.is_cancelled():
@@ -264,7 +264,7 @@ class DeepResearchAgent:
         # Phase 3: 播客脚本
         try:
             script_turns = yield from self._stream_script_phase(state)
-        except DeepCastError as exc:
+        except VoxRecError as exc:
             yield {"type": "error", "detail": str(exc)}
             return
         if self.is_cancelled():

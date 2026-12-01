@@ -11,7 +11,7 @@ from typing import Any
 from openai import OpenAI
 
 from config import Configuration
-from errors import DeepCastError
+from errors import VoxRecError
 from models import SummaryState
 from prompts import memory_extraction_instructions
 from services.llm import LLMClient
@@ -266,7 +266,7 @@ class MemoryManager:
                 MEMORY_EXTRACTION_SCHEMA,
                 schema_name="memory_extraction",
             )
-        except DeepCastError as exc:
+        except VoxRecError as exc:
             logger.warning("LLM memory extraction failed, falling back to simple extraction: %s", exc)
             return self._extract_memory_simple(topic, summary)
 
