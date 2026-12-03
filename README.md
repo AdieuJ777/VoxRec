@@ -32,6 +32,13 @@ VoxRec 的核心洞察：**用对话式播客替代文字阅读，让耳朵成�
 
 **当前定位：** VoxRec 目前是面向作品集展示的单用户本地 Demo，重点验证“主题输入 → 深度研究 → 报告 → 播客脚本 → 语音合成”的端到端 Agent 工作流。多用户任务隔离、线上队列、完整埋点和留存分析暂未作为当前版本实现目标，已放入后续产品化路线。
 
+**v2.0 可控生产：** 在一次性生成之上增加了 job 层。每次生成有独立 `job_id`，规划、研究、报告、脚本、音频和成片都落盘到 `backend/output/jobs/{job_id}/`：
+
+- **单句编辑**：修改台词、情绪或音频标签后，只重生成该句音频并重新合成整期，其他句子不受影响；
+- **断点续作**：取消或失败后，可从音频或合成阶段继续，不重复搜索、报告和脚本调用；
+- **编辑视图**：`EditorView` 支持逐句保存、重生成与试听，修改未合成时提示音频待更新；
+- **接口**：新增 `/research/jobs/{job_id}` 系列端点；旧的取消与大纲接口保留一版兼容。
+
 **用户旅程：**
 
 ```
@@ -231,6 +238,8 @@ uv run python scripts/verify_llm_empty_retry.py       # 验证 LLM 空 content �
 uv run python scripts/verify_intro_bgm.py             # 验证片头 BGM 拼接
 uv run python scripts/verify_script_json_schema.py    # 验证播客脚本 JSON 结构
 uv run python scripts/verify_report_failure_guard.py  # 验证报告失败不进入音频链路
+uv run python scripts/verify_job_store.py             # 验证 job 持久化、恢复与路径校验
+uv run python scripts/verify_job_service.py           # 验证编辑、重生成、合成与续作（假 TTS/FFmpeg）
 ```
 
 ## 命名与开源记录
@@ -272,12 +281,18 @@ backend/
       audio_synthesizer.py # 音频拼接
       memory_manager.py    # 可选历史研究记忆（默认关闭，用于专题系列复用）
       llm.py               # LLM 调用封装（JSON 结构化输出）
+    jobs/                  # job 基础设施（v2.0）
+      models.py            # JobRecord / ScriptTurnState / 状态枚举
+      store.py             # 原子持久化、恢复扫描、路径校验
+      registry.py          # 运行中 job 注册表与操作锁
+      service.py           # 编辑、单句重生成、重新合成、续作
   scripts/                 # 验证 & 测试脚本
 frontend/
   src/
     components/
       SetupView.vue        # 主题输入
       ProductionView.vue   # 制作流程（进度 + Terminal 日志）
+      EditorView.vue       # 逐句编辑 + 单句重生成 + 试听
       PlayerView.vue       # 黑胶播放器 + 报告阅读器
     services/
       api.ts               # SSE 流式通信

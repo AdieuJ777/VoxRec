@@ -35,7 +35,7 @@ uv run python scripts/verify_search.py        # Search APIs
 uv run python scripts/test_agent_workflow.py  # End-to-end workflow
 uv run python scripts/test_audio_generator.py # Audio generation
 ```
-Additional offline guards: `verify_llm_empty_retry.py`, `verify_intro_bgm.py`, `verify_script_json_schema.py`, `verify_report_failure_guard.py`, `verify_report_preamble_cleanup.py`, `verify_script_failure_guard.py`, `verify_production_modes.py`, `verify_style_and_tts_controls.py`.
+Additional offline guards: `verify_llm_empty_retry.py`, `verify_intro_bgm.py`, `verify_script_json_schema.py`, `verify_report_failure_guard.py`, `verify_report_preamble_cleanup.py`, `verify_script_failure_guard.py`, `verify_production_modes.py`, `verify_style_and_tts_controls.py`, `verify_job_store.py`, `verify_job_service.py`.
 
 ## Environment
 
@@ -53,6 +53,8 @@ Key entry points:
 - `backend/src/main.py` — FastAPI app. Primary endpoint: `POST /research/stream` (SSE). Health: `GET /api/health`.
 - `backend/src/agent.py` — `DeepResearchAgent` orchestrator. Bridges sync generators to async SSE via `asyncio.Queue` + `ThreadPoolExecutor`.
 - `backend/src/agents/director.py` — `DirectorAgent` registry + dispatch for all agents.
+- `backend/src/jobs/` — job 层（v2.0）：`JobStore` 原子持久化、`JobRegistry` 按 job 取消、`JobService` 编辑 / 单句重生成 / 重新合成 / 续作。
+- `POST /research/jobs/{job_id}/...` — 编辑、重生成、续作、按 job 取消；旧 `/research/cancel` 与 `/research/outline/continue` 保留为最近 job 兼容别名。
 - `backend/src/config.py` — `Configuration` (Pydantic). Loads from env vars (field name uppercased). Two presets: `quick` (deepseek-v4-flash, no refinement) and `deep` (deepseek-v4-pro, max reasoning, full pipeline).
 - `backend/src/prompts.py` — All system prompt templates (Chinese).
 
