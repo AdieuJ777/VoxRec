@@ -1,194 +1,100 @@
 # VoxRec
 
-> 输入一个主题，自动深度研究并生成一期双人对谈播客。
+> 把深度研究，做成一期你可以改到满意的播客。
 
-## 解决什么问题
+VoxRec 是一个本地运行的 AI 播客工作台。输入一个主题，它会自动完成深度研究、撰写报告、策划节目、生成双人对谈脚本、逐句配音并合成 MP3。生成结束后，你不必接受"一次成型"的结果——可以逐句改台词，只重生成那一句；任务中断或刷新页面，也能从最近一次 job 继续。
 
-现代人面临一个矛盾：**想获取深度知识，但只有碎片化时间。**
+它不是一个"主题进、音频出"的一次性生成器，也不是一个套壳 TTS。VoxRec 真正想解决的是：**当 AI 已经能生成内容之后，人如何把它改成自己愿意发布的样子。**
 
-每天有海量行研报告、前沿论文、深度文章等待阅读，但通勤、健身、做家务的时间里，眼睛被占用，耳朵却是空闲的。
-
-VoxRec 的核心洞察：**用对话式播客替代文字阅读，让耳朵成为第二个认知通道。** 用户只需输入一个主题（如"量子计算 2024 年有哪些突破"），系统自动完成全网深度调研、生成双人对谈脚本、合成语音，输出一期 5-10 分钟的播客，同时附带完整的研究报告。
-
-## 目标用户
-
-| 画像 | 痛点 | 使用场景 |
-|------|------|----------|
-| **金融投资人 / 行业分析师** | 每天面对海量行研报告，无法全部阅读 | 开车通勤时听"固态电池产业链现状"深度对谈 |
-| **科研工作者** | 需要跨界了解其他学科进展，但看论文门槛高且枯燥 | 做家务时听 AI 拆解"AlphaFold 3 的核心算法" |
-| **城市白领 / 终身学习者** | 知识焦虑强，买了专栏和电子书大多"吃灰"，缺乏整块阅读时间 | 地铁 30 分钟听一期"量子计算商业化"播客 |
-
-**当前定位：** VoxRec 目前是面向作品集展示的单用户本地 Demo，重点验证“主题输入 → 深度研究 → 报告 → 播客脚本 → 语音合成”的端到端 Agent 工作流。多用户任务隔离、线上队列、完整埋点和留存分析暂未作为当前版本实现目标，已放入后续产品化路线。
-
-**v2.0 可控生产：** 在一次性生成之上增加了 job 层。每次生成有独立 `job_id`，规划、研究、报告、脚本、音频和成片都落盘到 `backend/output/jobs/{job_id}/`：
-
-- **单句编辑**：修改台词、情绪或音频标签后，只重生成该句音频并重新合成整期，其他句子不受影响；
-- **断点续作**：取消、失败或刷新页面后，可从首页“上次制作”继续；音频或合成阶段都会复用已有报告与脚本，不重复搜索、报告和脚本调用；
-- **编辑视图**：`EditorView` 支持逐句保存、重生成与试听，修改未合成时提示音频待更新；
-- **接口**：新增 `/research/jobs/{job_id}` 系列端点；旧的取消与大纲接口保留一版兼容。
-
-**用户旅程：**
-
-```
-输入主题 "AI Agent 的发展趋势"
-  → [15s] 规划 3 个研究子任务
-  → [45s] 并行搜索（LLM 过滤 + 权威性排序）+ 摘要，实时展示 Agent 动作
-  → [60s] 迭代深度搜索：递归反思覆盖情况 → 识别信息缺口 → 补充任务 → 信息饱和终止
-  → [90s] 生成报告大纲 → 撰写报告 + Self-Refine（Critic 评估 → 修改）
-  → [105s] 生成节目蓝图（Hook/分段/转场/CTA）→ 双人对谈脚本（Host 苏打 + Guest 茉莉，含情感标注）
-  → [150s] 导演模式 TTS 逐句语音合成 + 拼接
-  → 完成：可播放的播客 MP3 + 可阅读的 Markdown 报告
-  → [v2.0] 改一句台词 → 只重生成该句音频 → 重新合成整期
-  → [v2.0] 取消或刷新 → 从最近 job 的音频/合成阶段继续
-```
-
-## 竞品对比
-
-| 维度 | VoxRec | Google NotebookLM | 喜马拉雅 / 得到 |
-|------|----------|-------------------|----------------|
-| **内容来源** | 用户输入任意主题，AI 自动全网深度检索 | 仅限用户手动上传的文档 | 平台 PGC/UGC，无法按需定制 |
-| **交互形式** | 中文双人对谈，角色人格鲜明 | 英文对谈优秀，中文支持弱 | 人类录制，质量高但产量低 |
-| **定制化** | 可控制话题、深度、音色风格 | 无法控制风格和时长 | 无，只能被动搜索已有内容 |
-| **使用门槛** | 零干预：输入主题即出播客 | 需手动上传文档 | 需搜索和筛选内容 |
-| **时效性** | 实时搜索，信息时效性强 | 仅基于上传文档 | 依赖人工更新频率 |
-
-## 产品设计亮点
-
-### 1. Terminal UI 缓解等待焦虑
-
-**问题：** AI 生成播客需要 2-3 分钟，用户不知道系统在做什么，容易流失。
-
-**决策：** 用 macOS 风格的 Terminal 实时展示 Agent 内部动作——"正在搜索 Tavily..."、"正在总结任务 2/3..."、"正在生成对话脚本..."。将"黑盒等待"变为"半透明过程"。
-
-**迭代细节：** 初版进度条从 0% 起步，用户反馈"以为卡住了"。改为从 2% 起步，消除静止错觉。这 2% 不是技术细节，是产品决策。
-
-### 2. 双输出形态：音频 + 报告
-
-**问题：** 同一内容在不同场景下有不同的最佳消费方式。
-
-**决策：** 每次生成同时提供两种输出——播客音频（通勤/运动时听）和 Markdown 研究报告（桌面端深读）。播放器旁并排展示报告，支持"图文对照阅读"。
-
-### 3. 黑胶唱片播放器（情感化设计）
-
-**问题：** "播放一个 AI 生成的音频文件"这个动作缺乏仪式感。
-
-**决策：** 设计旋转黑胶唱片 UI，配合"VoxRec Original"标识。播放时唱片旋转，暂停时停止。成本为零，但将"播放文件"变为"收听播客"的体验跃迁。
-
-### 4. 双主持人对话而非单人朗读
-
-**问题：** 单人 TTS 朗读研究报告枯燥且信息密度低。
-
-**决策：** 设计 Host（苏打，好奇幽默的主持人）+ Guest（茉莉，专业严谨的嘉宾）双角色，并在生成台词前先生成节目蓝图，约束 Hook、主体分段、自然转场和收尾 CTA。双人对话不只是把报告改写成问答，而是按"听众问题 → 嘉宾解释 → 主持追问 → 关键 takeaway"组织内容。
-
-### 5. Plan-and-Solve 多智能体工作流
-
-**问题：** 复杂主题无法一步到位生成高质量内容。
-
-**决策：** 将任务拆解为专业 Agent 协同：PlannerAgent（拆解子任务 + 信息增益分析）→ ResearcherAgent（混合搜索 + LLM 过滤 + 域名权威性排序 + 摘要）→ WriterAgent（报告撰写 / 修改 / 脚本生成）→ CriticAgent（报告质量评估）→ AudioGenerationService（TTS 合成）。主链路通过 DirectorAgent 注册和分派各 Agent，DeepResearchAgent 负责阶段编排、并发执行和 SSE 输出。
-
-### 6. 迭代式深度搜索 + 智能终止
-
-**问题：** 单轮搜索无法覆盖复杂主题的所有维度，信息深度不足。
-
-**决策：** 初始任务完成后，LLM 自动进行递归反思：总结已有覆盖、列出知识缺口、制定下一轮搜索策略和优先来源类型，再生成补充搜索任务，迭代至信息饱和。同时引入定量信息增益指标——基于关键词重叠度计算信息重复度，超过阈值自动终止，避免无效搜索浪费成本。搜索模式仍保持 Tavily + SerpApi 混合搜索。
-
-### 7. 报告大纲 + Self-Refine 质量闭环
-
-**问题：** 单次 LLM 生成的报告质量不稳定，缺乏自我纠错能力。
-
-**决策：** 正式写作前先生成结构化报告大纲，明确读者问题、核心主线、章节论点、证据需求和来源风险；报告初稿生成后，Critic Agent 再从逻辑严谨性、数据支撑度、专业性、引用可信度等维度评估质量并给出结构化反馈，Writer Agent 据此修改。形成"大纲 → 初稿 → 批判 → 修改"的质量闭环。
-
-### 8. 可选：专题系列记忆复用
-
-**问题：** 对单次主题生成 Demo 来说，历史记忆不是主链路刚需；但如果做同一领域的系列节目，复用历史研究发现可以减少重复搜索。
-
-**决策：** 保留 MemoryManager 作为可选扩展，但默认关闭（`ENABLE_MEMORY=False`）。开启后，系统会在研究完成后提取关键发现（实体、关键词、结论）持久化为结构化记忆，并在后续同主题研究前检索相关记忆注入规划 prompt。
-
-### 9. 导演模式拟人语音（情感化 TTS）
-
-**问题：** AI 播客的语音像机器人朗读——每句台词用同样的语调、同样的节奏，缺乏情感变化和对话感，听众很快流失。
-
-**决策：** 采用 MiMo-V2.5-TTS 的三项进阶能力：
-- **导演模式**：为每句台词构建「角色/场景/指导」三维度风格指令，而非简单的一句话描述。指导部分根据台词的情绪标注动态变化。
-- **文本音色设计**（VoiceDesign）：通过自然语言描述自定义音色（"一位好奇心旺盛的年轻男性，语速偏快，偶尔因兴奋而提高音量"），而非依赖预置音色。
-- **音频标签**：在文本中嵌入 `(轻笑)`、`(叹气)`、`(语速加快)` 等标签，实现词级语音控制。
-
-**效果：** 语音不再是"读稿"，而是"表演"——同一角色在不同语境下有不同的情绪表达，对话中能听到自然的停顿、语气转折和情感流动。
-
-### 10. 从"一次性生成"到"可控生产"（v2.0）
-
-**问题：** AI 生成的内容很难一次就完全满意；一句话不满意就整期重跑，既费时又费钱；任务中断后，已完成的搜索和报告也全部作废。
-
-**决策：** 引入 job 层，把一次生成拆成可落盘、可寻址的阶段产物。生成后可以逐句修改台词，只重生成该句音频；取消或刷新后，从最近 job 的音频/合成阶段继续。产品判断是：AI 生成内容的一次成功率不足以支撑消费级体验，所以控制权要能交还给用户。
-
-**边界：** v2.0 只支持改现有句子，不支持增删、排序和音频历史版本；这一步解决的是"改得动、断得住"，不是完整的音频编辑器。
-
-## 后续产品化指标体系
-
-v2.0 起，每个 job 会在 `job.json` 中记录阶段耗时、TTS 次数和调用计数，编辑页会展示一份简易制作报告；完整的用户行为埋点、留存分析和漏斗统计仍属于后续产品化范围。
-
-**北极星指标：** WAST（Weekly Average Session Time）—— 活跃用户周均收听时长，衡量"是否真正填补了碎片化时间"。
-
-**转化漏斗：**
-
-```
-输入主题 (100%) → 等待超 30s (90%) → 点击播放 (80%) → 完播率 >80% (35%)
-```
-
-**关键体验指标：**
-- TTFA（Time to First Audio）：提交主题到首段音频可播放，目标 < 30s
-- 生成失败率：大模型超时 / TTS 失败 / 脚本解析错误的比例
-
-## 商业化模型
-
-| 层级 | 价格 | 权益 |
-|------|------|------|
-| **Free** | 免费 | 3 期/月，5 分钟短播客，浅层搜索，默认音色 |
-| **Pro** | $9.9/月 | 30 期/月，15-20 分钟，深度混合搜索，多种音色风格 |
-| **Max** | $39/月 | 文档上传（PDF/Word/URL），API 接口，企业级集成 |
-
-## 迭代路线图
-
-| 版本 | 重点 | 状态 |
-|------|------|------|
-| v1.0 | 主题 → 播客 MVP，跑通搜索到合成全流程 | ✅ 已完成 |
-| v1.5 | 迭代深度搜索、报告 Self-Refine、搜索过滤、多智能体架构 | ✅ 已完成 |
-| v2.0 | job 化、单句编辑与重生成、断点续作、刷新恢复 | ✅ 代码完成，待真实链路验收 |
-| v2.1 | 章节化回听、报告与音频互链、指标面板 | 规划中 |
-| v2.2 | 文档输入决策（基于评测数据再决定） | 规划中 |
-| v2.3 | 专题系列历史记忆复用 | 规划中 |
-| v2.5 | 音色克隆 + 个性化主持人，打造专属"AI 知识伴游" | 规划中 |
-| v3.0 | 多用户任务隔离、任务队列、失败归因和核心指标埋点 | 规划中 |
+> **当前状态：** v2.0 代码完成，离线验证与前端构建通过；真实 LLM / 搜索 / TTS / FFmpeg 链路尚待配置环境后验收。下文描述的是当前代码能力与设计意图，不代表已完成线上验证。
 
 ---
 
-## 技术架构
+## 为什么是 VoxRec
 
+AI 播客的 Demo 很容易做：搜索几段资料，让模型写成对话，接一个 TTS，拼成音频。但真正拿去听，问题马上出现：
+
+- 某一句语气不对、事实含糊或太像念稿，整期就要重跑；
+- 生成到一半网络抖动或主动取消，前面的搜索和报告全部作废；
+- 内容有了，但人没有控制权——只能"再生成一次"，不能"改这一句"。
+
+VoxRec 的三个产品判断：
+
+1. **研究要先行。** 不是把搜索摘要念出来，而是先规划问题、并行检索、迭代补缺、写报告、再自我审稿。
+2. **节目要像节目。** 报告不能直接朗读；先生成节目蓝图，再写 Host / Guest 双人对谈，最后用导演模式配音。
+3. **内容要可控。** AI 的一次成功率不足以支撑消费级体验，所以生成之后必须能编辑、能重生成、能续作。
+
+---
+
+## 一眼看懂 v2.0
+
+v2.0 的核心不是"更多按钮"，而是把一次性生成拆成一条 **job 生产线**：
+
+```text
+输入主题
+  → 研究 / 报告 / 节目蓝图 / 脚本 / 逐句音频 / 成片
+  → 进入编辑页：改第 5 句 → 只重生成第 5 句 → 整期重新合成
+  → 中途取消或刷新页面 → 首页"上次制作" → 从音频/合成阶段继续
 ```
-用户输入主题
-  → DirectorAgent.dispatch("planner") → TodoItem[] 任务列表
-  → [并行] DirectorAgent.dispatch("researcher") → 混合搜索 + 过滤 + 权威性排序 + 摘要
-  → DirectorAgent.dispatch("planner", analyze/gain) → 递归反思覆盖/缺口/来源策略 → 补充搜索（迭代至饱和 + 智能终止）
-  → DirectorAgent.dispatch("writer") → 报告大纲 + 初稿
-  → DirectorAgent.dispatch("critic") → 报告质量评估
-  → DirectorAgent.dispatch("writer", revise) → 结构化 Markdown 报告
-  → DirectorAgent.dispatch("writer", blueprint/script) → 节目蓝图 JSON → 双人对话 JSON 脚本（含 emotion + audio_tag）
-  → AudioGenerationService（MiMo TTS 导演模式 + VoiceDesign）→ PodcastSynthesisService（FFmpeg）→ podcast.mp3
-```
 
-v2.0 在原有生成管线外增加了一层 job 基础设施：每次生成都有独立 `job_id`，规划、研究、报告、脚本、wav 和成片落盘到 `backend/output/jobs/{job_id}/`。生成结束后，`/research/jobs/{job_id}/...` 系列接口负责单句编辑、单句重生成、重新合成和续作；生成管线本身不改。
+- **单句编辑**：改台词、情绪或音频标签，其他句子不动；
+- **单句重生成**：只调一次 TTS，替换该句 wav，再重拼整期；
+- **断点续作**：取消、失败或刷新后，复用已有报告、脚本和音频；
+- **job 落盘**：每次生成的规划、研究、报告、脚本、wav、成片都在 `backend/output/jobs/{job_id}/`，原子写入，不依赖数据库；
+- **制作信息**：每个 job 记录阶段耗时、TTS 次数和调用计数。
 
-可选扩展：当 `ENABLE_MEMORY=True` 时，MemoryManager 会在规划前检索历史研究记忆，并在报告完成后保存关键发现，适合专题系列内容复用。
+这条链路解决的是"改得动、断得住"，不是完整的音频编辑器——增删句子、调整顺序、音频历史版本不在 v2.0 范围内。
 
-**技术栈：**
-- **智能体编排：** 自研多智能体工作流（DirectorAgent + PlannerAgent/ResearcherAgent/CriticAgent/WriterAgent），基于 OpenAI SDK + DeepSeek JSON Output
-- **大语言模型：** 默认 `deepseek-v4-flash`，前端可切换 `deepseek-v4-pro`；深度搜索反思与报告质量链路支持 `high/max` 推理强度
-- **语音合成：** MiMo-V2.5-TTS（导演模式 + VoiceDesign 文本音色设计 + 音频标签）
-- **后端：** Python 3.10+, FastAPI, Pydantic
-- **任务状态：** 文件系统 job 层（`output/jobs/{job_id}/`，原子写入 JSON，无数据库）
-- **前端：** Vue 3, Vite, TypeScript, Tailwind CSS 4 + DaisyUI 5
-- **搜索增强：** Tavily API + SerpApi 混合搜索 + LLM 结果过滤 + 域名权威性排序
-- **音频处理：** FFmpeg
+---
+
+## 它是什么 / 不是什么
+
+| 它是 | 它不是 |
+|---|---|
+| 一个本地 AI 播客工作台 | 一个在线多用户内容平台 |
+| 研究 → 报告 → 节目 → 配音的完整链路 | 一个只做 TTS 的套壳 |
+| 可逐句编辑、可续作的生成工具 | 一键生成后只能整期重跑的 Demo |
+| 单用户、可本地运行的版本 | 带账号、队列、计费的产品 |
+
+## 和原始 DeepCast 的区别
+
+VoxRec 的早期版本以 **DeepCast** 为名，曾作为毕业设计项目合并至 DataWhale hello-agents 开源社区（[PR #374](https://github.com/datawhalechina/hello-agents/pull/374)）。当前仓库是在该版本基础上的独立迭代版：
+
+| 维度 | 原始 DeepCast | 现在的 VoxRec |
+|---|---|---|
+| 生成方式 | 一次性跑完整条链路 | job 化，阶段产物落盘 |
+| 修改内容 | 只能整期重跑 | 单句编辑 + 单句重生成 |
+| 中断处理 | 前功尽弃 | 断点续作，刷新可恢复 |
+| 产品定位 | 深度研究播客 Demo | 可控的 AI 播客工作台 |
+
+研究能力、报告双输出、节目蓝图和导演模式 TTS 被保留下来；变化的是"生成之后还能做什么"。
+
+---
+
+## 三个支柱
+
+### 1. 研究：先回答，再表达
+
+- Planner 拆解 3–5 个研究子任务，而不是直接写稿；
+- Tavily + SerpApi 混合搜索，LLM 过滤低价值结果，按域名权威性排序；
+- 迭代反思覆盖情况、识别信息缺口、补充搜索，直到信息饱和或预算用尽；
+- 报告先生成大纲，再写初稿，再由 Critic 评估、Writer 修改（Self-Refine）。
+
+### 2. 节目：报告不是台词
+
+- 先生成节目蓝图：Hook、分段、听众问题、转场、收尾 CTA；
+- 再生成 Host「苏打」与 Guest「茉莉」的双人对谈，带情绪和音频标签；
+- MiMo-V2.5-TTS 导演模式：按"角色 / 场景 / 指导"描述语气，而不是一句干巴巴的"请自然一点"；
+- 逐句配音后由 FFmpeg 拼接，支持片头 BGM 和静音间隔。
+
+### 3. 可控：生成之后还能改
+
+- 每次生成有独立 `job_id`，产物可寻址、可恢复；
+- 编辑页支持逐句改稿、单句重生成、整期重新合成；
+- 取消/失败/刷新后，从音频或合成阶段继续，不重复搜索和写作；
+- 旧接口保留一版兼容，新接口统一挂在 `/research/jobs/{job_id}/...` 下。
+
+---
 
 ## 快速开始
 
@@ -196,58 +102,71 @@ v2.0 在原有生成管线外增加了一层 job 基础设施：每次生成都�
 
 - Python 3.10+
 - Node.js 18+
-- FFmpeg（必须安装，Windows 需在 `.env` 中配置 `FFMPEG_PATH`）
+- FFmpeg（Windows 需在 `.env` 中配置 `FFMPEG_PATH` 绝对路径）
 
-### 安装与运行
+### 启动
 
 ```bash
 # 后端
 cd backend
-uv sync                          # 或 pip install -r requirements.txt
-cp env.example .env               # 填入 API Keys
-uv run src/main.py                # 启动服务 http://localhost:8000
+uv sync
+cp env.example .env        # 填入 LLM / TTS / Search Key 和 FFMPEG_PATH
+uv run src/main.py         # http://localhost:8000
 
 # 前端
 cd frontend
 npm install
-npm run dev                       # 访问 http://localhost:5174
+npm run dev                # http://localhost:5174
 ```
 
-启动后端后，可访问 `GET /api/health` 查看本地前置健康检查。该接口只检查本地运行必需项，包括 LLM/TTS/Search API Key 是否配置、FFmpeg 是否可用、音频输出目录是否可写；前端会据此判断是否允许开始生成，避免任务启动后才暴露缺配置问题。
+启动后可访问 `GET /api/health` 查看前置检查：LLM/TTS/Search Key、FFmpeg、音频输出目录。前端会据此阻止明显缺配置的任务启动。
 
-生成完成后，制作页会显示“编辑台词”入口；取消或刷新页面后，首页会显示“上次制作”卡片，可从音频或合成阶段继续，不需要重新搜索和写报告。
+### 关键环境变量
 
-**关键环境变量：**
 - `LLM_API_KEY` / `LLM_BASE_URL`：大语言模型 API
-- `TTS_API_KEY` / `TTS_BASE_URL`：语音合成 API
-- `TAVILY_API_KEY` / `SERPAPI_API_KEY`：搜索 API（至少配一项）
+- `TTS_API_KEY` / `TTS_BASE_URL`：MiMo 语音合成 API
+- `TAVILY_API_KEY` / `SERPAPI_API_KEY`：搜索 API（至少一项，hybrid 建议都配）
 - `FFMPEG_PATH`：FFmpeg 可执行文件路径
 
-### 验证脚本
+### 一次完整体验
 
-外部服务连通性验证：
+1. 输入一个主题，等待研究、报告、脚本和音频完成；
+2. 在制作页进入"编辑台词"，改一句，点"重生成这一句"，试听整期；
+3. 中途取消制作，刷新页面，从首页"上次制作"继续；
+4. 打开播放器，对照 Markdown 报告收听。
+
+---
+
+## 验证
+
+外部服务连通性：
 
 ```bash
 cd backend
-uv run python scripts/verify_llm.py            # 验证 LLM 连通性
-uv run python scripts/verify_mimo_tts.py       # 验证 TTS 服务
-uv run python scripts/verify_ffmpeg.py         # 检查 FFmpeg
-uv run python scripts/verify_search.py         # 测试搜索 API
+uv run python scripts/verify_llm.py
+uv run python scripts/verify_mimo_tts.py
+uv run python scripts/verify_ffmpeg.py
+uv run python scripts/verify_search.py
 ```
 
-离线稳定性验证：
+离线稳定性与 job 层验证：
 
 ```bash
-cd backend
-uv run python scripts/verify_llm_empty_retry.py       # 验证 LLM 空 content 重试
-uv run python scripts/verify_intro_bgm.py             # 验证片头 BGM 拼接
-uv run python scripts/verify_script_json_schema.py    # 验证播客脚本 JSON 结构
-uv run python scripts/verify_report_failure_guard.py  # 验证报告失败不进入音频链路
-uv run python scripts/verify_job_store.py             # 验证 job 持久化、恢复与路径校验
-uv run python scripts/verify_job_service.py           # 验证编辑、重生成、合成与续作（假 TTS/FFmpeg）
+uv run python scripts/verify_llm_empty_retry.py
+uv run python scripts/verify_intro_bgm.py
+uv run python scripts/verify_script_json_schema.py
+uv run python scripts/verify_report_failure_guard.py
+uv run python scripts/verify_job_store.py
+uv run python scripts/verify_job_service.py    # 编辑 / 重生成 / 合成 / 续作，假 TTS/FFmpeg
 ```
 
-基线运行（需要真实密钥与 FFmpeg）：
+前端构建：
+
+```bash
+cd frontend && npm run build
+```
+
+基线（需要真实密钥与 FFmpeg）：
 
 ```bash
 cd backend
@@ -255,71 +174,69 @@ uv run python scripts/run_baseline.py --topic-id A1 --mode quick
 uv run python scripts/run_baseline.py --topic-id A2 --mode deep
 ```
 
-运行结果写入 `backend/output/eval/baseline/`，同时冻结每个查询的搜索快照，供后续配置对比使用。
+结果写入 `backend/output/eval/baseline/`，并冻结每个查询的搜索快照，供后续配置对比。
 
-## 命名与开源记录
+---
+
+## 技术架构
+
+```text
+用户主题
+  → PlannerAgent：拆解研究任务
+  → ResearcherAgent：混合搜索 + 过滤 + 权威性排序 + 摘要（并行）
+  → PlannerAgent：迭代反思，补充缺口任务
+  → WriterAgent：报告大纲 → 初稿
+  → CriticAgent：质量评估
+  → WriterAgent：修改报告
+  → WriterAgent：节目蓝图 → 双人对谈脚本
+  → AudioGenerationService：MiMo 导演模式逐句 TTS
+  → PodcastSynthesisService：FFmpeg 拼接 → podcast.mp3
+```
+
+v2.0 在管线外增加 job 层：`job_id` + `output/jobs/{job_id}/` 落盘，负责编辑、单句重生成、重新合成和续作。生成管线本身不改。
+
+**技术栈**
+
+- 后端：Python 3.10+、FastAPI、Pydantic、OpenAI SDK
+- 编排：自研轻量多 Agent（Director + Planner / Researcher / Writer / Critic）
+- 模型：DeepSeek（quick：`deepseek-v4-flash`，deep：`deepseek-v4-pro`）
+- 语音：MiMo-V2.5-TTS（导演模式 + 可选 VoiceDesign）
+- 搜索：Tavily + SerpApi 混合搜索
+- 前端：Vue 3、Vite、TypeScript、Tailwind CSS 4 + DaisyUI 5
+- 任务状态：文件系统 job 层，原子 JSON，无数据库
+- 音频：FFmpeg
+
+---
+
+## 当前边界
+
+- 单用户本地版本，不包含账号、队列、计费和任务隔离；
+- 编辑只支持修改现有句子，不支持增删、排序和音频历史版本；
+- 章节化回听、报告与音频互链尚未实现（v2.1）；
+- 文档输入（URL/PDF）尚未实现，是否启动取决于评测数据（v2.2）；
+- 真实链路、延迟、成本和听感仍需在配置环境后验收。
+
+后续路线见 [`docs/v2-四周计划.md`](docs/v2-四周计划.md)：先跑基线和单句重生成 spike，再补章节化回听和指标面板，最后用固定评测集决定下一项能力。
+
+---
+
+## 文档
+
+- [v2.0 详细设计：可控生产](docs/v2.0-详细设计.md)
+- [v2.0 四周计划与评测方案](docs/v2-四周计划.md)
+- [评测集 v1](docs/eval-set-v1.md)
+- [评测与成本方法](docs/eval-method.md)
+- [产品需求文档 PRD](docs/VoxRec_PRD.md)
+- [AI 语音播客竞品分析](docs/豆包播客竞品分析.md)
+- [项目迁移上下文](docs/项目迁移上下文.md)
+
+## 开源记录
 
 项目的早期版本以 **DeepCast** 为名，曾作为毕业设计项目合并至 DataWhale hello-agents 开源社区：
 [PR #374: DeepCast - 深度调研 AI 播客生成 Agent](https://github.com/datawhalechina/hello-agents/pull/374)。
 
-当前仓库是在该早期版本基础上的独立迭代版，现已统一更名为 **VoxRec**（Voice + Record）。改名不只是换皮：VoxRec 更强调把深度研究的结果变成可收听、可复用的语音内容——先把研究做深，再把内容做成节目。后续重点升级了 DeepSeek 模型调用、MiMo-V2.5-TTS 语音合成、节目蓝图、报告 Self-Refine、多 Agent 编排、SSE 进度体验和稳定性兜底机制。
-
-## 相关文档
-
-- [AI 语音播客竞品分析：豆包语音播客与 VoxRec](docs/豆包播客竞品分析.md)
-- [VoxRec 产品需求文档 PRD](docs/VoxRec_PRD.md)
-- [v2.0 详细设计：可控生产](docs/v2.0-详细设计.md)
-- [v2.0 四周计划与评测方案](docs/v2-四周计划.md)
-- [评测集 v1](docs/eval-set-v1.md) / [评测与成本方法](docs/eval-method.md)
-
-## 项目结构
-
-```
-backend/
-  src/
-    agent.py               # DeepResearchAgent 核心编排器（集成 Director）
-    config.py              # 配置中心（环境变量加载）
-    models.py              # 数据模型（TodoItem, SummaryState）
-    prompts.py             # Agent 系统提示词模板
-    utils.py               # 工具函数（格式化、去重）
-    agents/                # 多智能体抽象层
-      base.py              # BaseAgent 抽象基类 + AgentResult
-      planner.py           # PlannerAgent（任务分解、信息增益分析）
-      researcher.py        # ResearcherAgent（搜索、过滤、权威性排序、摘要）
-      critic.py            # CriticAgent（报告质量评估）
-      writer.py            # WriterAgent（报告撰写、脚本生成）
-      director.py          # DirectorAgent（协调器、Agent 注册表）
-    services/              # 服务层（Agent 的底层实现）
-      planner.py           # 任务拆解 + 迭代精炼分析
-      search.py            # 混合搜索 + LLM 结果过滤 + 域名权威性排序
-      summarizer.py        # 逐任务摘要
-      reporter.py          # 报告生成 + Self-Refine 精炼
-      script_generator.py  # 节目蓝图 + 对话脚本生成
-      audio_generator.py   # TTS 语音合成（导演模式 + VoiceDesign）
-      audio_synthesizer.py # 音频拼接
-      memory_manager.py    # 可选历史研究记忆（默认关闭，用于专题系列复用）
-      llm.py               # LLM 调用封装（JSON 结构化输出）
-    jobs/                  # job 基础设施（v2.0）
-      models.py            # JobRecord / ScriptTurnState / 状态枚举
-      store.py             # 原子持久化、恢复扫描、路径校验
-      registry.py          # 运行中 job 注册表与操作锁
-      service.py           # 编辑、单句重生成、重新合成、续作
-  scripts/                 # 验证 & 测试脚本
-frontend/
-  src/
-    components/
-      SetupView.vue        # 主题输入
-      ProductionView.vue   # 制作流程（进度 + Terminal 日志）
-      EditorView.vue       # 逐句编辑 + 单句重生成 + 试听
-      PlayerView.vue       # 黑胶播放器 + 报告阅读器
-    services/
-      api.ts               # SSE 流式通信
-```
+当前仓库是在该早期版本基础上的独立迭代版，现已统一更名为 **VoxRec**（Voice + Record）。改名不只是换皮：VoxRec 更强调把深度研究的结果变成可收听、可复用的语音内容——先把研究做深，再把内容做成节目。
 
 ## 许可证
 
 MIT License
-
-## 致谢
-
-感谢 [Datawhale](https://github.com/datawhalechina) 社区和 [Hello-Agents](https://github.com/datawhalechina/Hello-Agents) 项目。
