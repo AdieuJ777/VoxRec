@@ -50,6 +50,8 @@ VoxRec 的核心洞察：**用对话式播客替代文字阅读，让耳朵成�
   → [105s] 生成节目蓝图（Hook/分段/转场/CTA）→ 双人对谈脚本（Host 苏打 + Guest 茉莉，含情感标注）
   → [150s] 导演模式 TTS 逐句语音合成 + 拼接
   → 完成：可播放的播客 MP3 + 可阅读的 Markdown 报告
+  → [v2.0] 改一句台词 → 只重生成该句音频 → 重新合成整期
+  → [v2.0] 取消或刷新 → 从最近 job 的音频/合成阶段继续
 ```
 
 ## 竞品对比
@@ -125,9 +127,17 @@ VoxRec 的核心洞察：**用对话式播客替代文字阅读，让耳朵成�
 
 **效果：** 语音不再是"读稿"，而是"表演"——同一角色在不同语境下有不同的情绪表达，对话中能听到自然的停顿、语气转折和情感流动。
 
+### 10. 从"一次性生成"到"可控生产"（v2.0）
+
+**问题：** AI 生成的内容很难一次就完全满意；一句话不满意就整期重跑，既费时又费钱；任务中断后，已完成的搜索和报告也全部作废。
+
+**决策：** 引入 job 层，把一次生成拆成可落盘、可寻址的阶段产物。生成后可以逐句修改台词，只重生成该句音频；取消或刷新后，从最近 job 的音频/合成阶段继续。产品判断是：AI 生成内容的一次成功率不足以支撑消费级体验，所以控制权要能交还给用户。
+
+**边界：** v2.0 只支持改现有句子，不支持增删、排序和音频历史版本；这一步解决的是"改得动、断得住"，不是完整的音频编辑器。
+
 ## 后续产品化指标体系
 
-当前 Demo 暂不内置完整用户行为埋点；以下指标用于后续产品化版本验证体验质量。
+v2.0 起，每个 job 会在 `job.json` 中记录阶段耗时、TTS 次数和调用计数，编辑页会展示一份简易制作报告；完整的用户行为埋点、留存分析和漏斗统计仍属于后续产品化范围。
 
 **北极星指标：** WAST（Weekly Average Session Time）—— 活跃用户周均收听时长，衡量"是否真正填补了碎片化时间"。
 
@@ -155,7 +165,9 @@ VoxRec 的核心洞察：**用对话式播客替代文字阅读，让耳朵成�
 |------|------|------|
 | v1.0 | 主题 → 播客 MVP，跑通搜索到合成全流程 | ✅ 已完成 |
 | v1.5 | 迭代深度搜索、报告 Self-Refine、搜索过滤、多智能体架构 | ✅ 已完成 |
-| v2.0 | 支持 URL / PDF / 公众号文章作为输入源 | 规划中 |
+| v2.0 | job 化、单句编辑与重生成、断点续作、刷新恢复 | ✅ 代码完成，待真实链路验收 |
+| v2.1 | 章节化回听、报告与音频互链、指标面板 | 规划中 |
+| v2.2 | 文档输入决策（基于评测数据再决定） | 规划中 |
 | v2.3 | 专题系列历史记忆复用 | 规划中 |
 | v2.5 | 音色克隆 + 个性化主持人，打造专属"AI 知识伴游" | 规划中 |
 | v3.0 | 多用户任务隔离、任务队列、失败归因和核心指标埋点 | 规划中 |
@@ -176,6 +188,8 @@ VoxRec 的核心洞察：**用对话式播客替代文字阅读，让耳朵成�
   → AudioGenerationService（MiMo TTS 导演模式 + VoiceDesign）→ PodcastSynthesisService（FFmpeg）→ podcast.mp3
 ```
 
+v2.0 在原有生成管线外增加了一层 job 基础设施：每次生成都有独立 `job_id`，规划、研究、报告、脚本、wav 和成片落盘到 `backend/output/jobs/{job_id}/`。生成结束后，`/research/jobs/{job_id}/...` 系列接口负责单句编辑、单句重生成、重新合成和续作；生成管线本身不改。
+
 可选扩展：当 `ENABLE_MEMORY=True` 时，MemoryManager 会在规划前检索历史研究记忆，并在报告完成后保存关键发现，适合专题系列内容复用。
 
 **技术栈：**
@@ -183,6 +197,7 @@ VoxRec 的核心洞察：**用对话式播客替代文字阅读，让耳朵成�
 - **大语言模型：** 默认 `deepseek-v4-flash`，前端可切换 `deepseek-v4-pro`；深度搜索反思与报告质量链路支持 `high/max` 推理强度
 - **语音合成：** MiMo-V2.5-TTS（导演模式 + VoiceDesign 文本音色设计 + 音频标签）
 - **后端：** Python 3.10+, FastAPI, Pydantic
+- **任务状态：** 文件系统 job 层（`output/jobs/{job_id}/`，原子写入 JSON，无数据库）
 - **前端：** Vue 3, Vite, TypeScript, Tailwind CSS 4 + DaisyUI 5
 - **搜索增强：** Tavily API + SerpApi 混合搜索 + LLM 结果过滤 + 域名权威性排序
 - **音频处理：** FFmpeg
@@ -211,6 +226,8 @@ npm run dev                       # 访问 http://localhost:5174
 ```
 
 启动后端后，可访问 `GET /api/health` 查看本地前置健康检查。该接口只检查本地运行必需项，包括 LLM/TTS/Search API Key 是否配置、FFmpeg 是否可用、音频输出目录是否可写；前端会据此判断是否允许开始生成，避免任务启动后才暴露缺配置问题。
+
+生成完成后，制作页会显示“编辑台词”入口；取消或刷新页面后，首页会显示“上次制作”卡片，可从音频或合成阶段继续，不需要重新搜索和写报告。
 
 **关键环境变量：**
 - `LLM_API_KEY` / `LLM_BASE_URL`：大语言模型 API
@@ -242,6 +259,16 @@ uv run python scripts/verify_job_store.py             # 验证 job 持久化、�
 uv run python scripts/verify_job_service.py           # 验证编辑、重生成、合成与续作（假 TTS/FFmpeg）
 ```
 
+基线运行（需要真实密钥与 FFmpeg）：
+
+```bash
+cd backend
+uv run python scripts/run_baseline.py --topic-id A1 --mode quick
+uv run python scripts/run_baseline.py --topic-id A2 --mode deep
+```
+
+运行结果写入 `backend/output/eval/baseline/`，同时冻结每个查询的搜索快照，供后续配置对比使用。
+
 ## 命名与开源记录
 
 项目的早期版本以 **DeepCast** 为名，曾作为毕业设计项目合并至 DataWhale hello-agents 开源社区：
@@ -253,6 +280,9 @@ uv run python scripts/verify_job_service.py           # 验证编辑、重生成
 
 - [AI 语音播客竞品分析：豆包语音播客与 VoxRec](docs/豆包播客竞品分析.md)
 - [VoxRec 产品需求文档 PRD](docs/VoxRec_PRD.md)
+- [v2.0 详细设计：可控生产](docs/v2.0-详细设计.md)
+- [v2.0 四周计划与评测方案](docs/v2-四周计划.md)
+- [评测集 v1](docs/eval-set-v1.md) / [评测与成本方法](docs/eval-method.md)
 
 ## 项目结构
 
