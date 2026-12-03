@@ -36,6 +36,8 @@ from pydantic import BaseModel, Field
 from agent import DeepResearchAgent
 from config import Configuration
 from errors import VoxRecError
+from jobs.models import JobStatus
+from jobs.service import JobService, JobServiceError
 
 # 添加控制台日志处理程序
 logger.add(
@@ -76,6 +78,24 @@ class OutlineContinueRequest(BaseModel):
     """报告大纲确认动作。"""
 
     action: Literal["approve", "regenerate"] = Field(..., description="大纲处理动作")
+
+
+class TurnPatch(BaseModel):
+    """单句编辑负载。"""
+
+    content: str | None = Field(default=None, description="台词文本")
+    emotion: str | None = Field(default=None, description="情绪标注")
+    audio_tag: str | None = Field(default=None, description="音频标签")
+
+
+class ResumeRequest(BaseModel):
+    """续作请求。"""
+
+    from_stage: Literal["audio", "synthesis"] = Field(
+        ...,
+        alias="from",
+        description="从音频阶段补齐，或只重新合成",
+    )
 
 
 class PodcastScript(BaseModel):
@@ -284,8 +304,7 @@ def _build_health_response() -> HealthCheckResponse:
 
 def create_app() -> FastAPI:
     """创建并配置 FastAPI 应用实例。"""
-    # 当前活跃的研究 agent 引用，用于支持取消操作
-    _active_agent: dict[str, DeepResearchAgent | None] = {"current": None}
+    job_service = JobService()
 
     # 确保输出目录存在（使用绝对路径，基于 backend 根目录）
     output_dir = _backend_root / "output"
@@ -307,8 +326,13 @@ def create_app() -> FastAPI:
             _mask_secret(config.llm_api_key),
         )
         yield  # 应用运行中
-        # 关闭时清理
-        _active_agent["current"] = None
+        # 关闭时取消所有运行中的 job
+        while True:
+            job_id = job_service.registry.latest_job_id()
+            if not job_id:
+                break
+            job_service.registry.cancel(job_id)
+            job_service.registry.unregister(job_id)
 
     app = FastAPI(title="VoxRec - 自动播客生成智能体", lifespan=lifespan)
 
@@ -341,20 +365,22 @@ def create_app() -> FastAPI:
 
     @app.get("/api/audio/latest")
     def get_latest_audio() -> dict[str, Any]:
-        """获取最新生成的音频文件。"""
+        """获取最新生成的音频文件（兼容旧目录与 job 目录）。"""
+        candidates: list[tuple[Path, str]] = []
         audio_dir = output_dir / "audio"
-        if not audio_dir.exists():
-            return {"file": None, "error": "音频目录不存在"}
-        
-        # 查找所有 podcast_*.mp3 文件
-        files = sorted(audio_dir.glob("podcast_*.mp3"), key=lambda p: p.stat().st_mtime)
-        
-        if not files:
+        if audio_dir.exists():
+            for path in audio_dir.glob("podcast_*.mp3"):
+                candidates.append((path, f"/output/audio/{path.name}"))
+        jobs_dir = output_dir / "jobs"
+        if jobs_dir.exists():
+            for path in jobs_dir.glob("*/podcast.mp3"):
+                candidates.append((path, f"/output/jobs/{path.parent.name}/podcast.mp3"))
+
+        if not candidates:
             return {"file": None, "error": "没有找到音频文件"}
-        
-        # 获取最新的
-        latest_file = files[-1]
-        return {"file": latest_file.name, "url": f"/output/audio/{latest_file.name}"}
+
+        latest_file, url = max(candidates, key=lambda item: item[0].stat().st_mtime)
+        return {"file": latest_file.name, "url": url}
 
     @app.post("/research", response_model=ResearchResponse)
     def run_research(payload: ResearchRequest) -> ResearchResponse:
@@ -406,79 +432,251 @@ def create_app() -> FastAPI:
 
     @app.post("/research/cancel")
     async def cancel_research() -> dict[str, str]:
-        """
-        主动取消当前正在执行的研究任务。
-        
-        前端可以通过此端点显式通知后端停止处理。
-        """
-        agent = _active_agent.get("current")
-        if agent and not agent.is_cancelled():
-            logger.info("Cancel requested via /research/cancel endpoint")
-            agent.cancel()
-            return {"status": "cancelled", "message": "取消请求已发送"}
+        """兼容旧前端：取消最近一个运行中的 job。"""
+        job_id = job_service.registry.latest_job_id()
+        if job_id and job_service.registry.cancel(job_id):
+            return {"status": "cancelled", "message": "取消请求已发送", "job_id": job_id}
         return {"status": "no_task", "message": "当前没有正在运行的任务"}
 
     @app.post("/research/outline/continue")
     async def continue_report_outline(payload: OutlineContinueRequest) -> dict[str, str]:
-        """确认或重新生成当前等待中的报告大纲。"""
-        agent = _active_agent.get("current")
-        if agent and not agent.is_cancelled():
-            accepted = agent.submit_report_outline_action(payload.action)
-            if accepted:
-                return {"status": "accepted", "action": payload.action}
+        """兼容旧前端：把大纲操作转给最近一个 job。"""
+        job_id = job_service.registry.latest_job_id()
+        runtime = job_service.registry.get(job_id) if job_id else None
+        if runtime and not runtime.agent.is_cancelled():
+            if runtime.agent.submit_report_outline_action(payload.action):
+                return {"status": "accepted", "action": payload.action, "job_id": job_id}
         return {"status": "no_waiting_task"}
+
+    @app.get("/research/jobs")
+    def list_jobs(limit: int = 10) -> dict[str, Any]:
+        """列出最近的 job。"""
+        size = max(1, min(limit, 50))
+        payloads = []
+        for record in job_service.list_jobs(limit=size):
+            item = record.to_dict()
+            item["podcast_url"] = (
+                f"/output/jobs/{record.job_id}/podcast.mp3"
+                if record.artifacts.get("podcast")
+                else None
+            )
+            payloads.append(item)
+        return {"jobs": payloads}
+
+    @app.get("/research/jobs/{job_id}")
+    def get_job_detail(job_id: str) -> dict[str, Any]:
+        """返回 job 状态与可续作阶段。"""
+        try:
+            record = job_service.get_job(job_id)
+            turns = job_service.get_script(job_id)
+        except JobServiceError as exc:
+            raise _job_http_error(exc) from exc
+
+        resumable = None
+        if turns and record.status not in JobStatus.running():
+            missing = False
+            for turn in turns:
+                if not turn.audio_file:
+                    missing = True
+                    break
+                try:
+                    path = job_service.store.resolve_artifact(job_id, turn.audio_file)
+                except Exception:
+                    missing = True
+                    break
+                if not path.exists():
+                    missing = True
+                    break
+            if missing:
+                resumable = "audio"
+            elif not job_service.store.podcast_path(job_id).exists():
+                resumable = "synthesis"
+
+        return {
+            "job": record.to_dict(),
+            "artifacts": record.artifacts,
+            "resumable_from": resumable,
+            "turn_count": len(turns),
+            "podcast_url": (
+                f"/output/jobs/{job_id}/podcast.mp3"
+                if record.artifacts.get("podcast")
+                else None
+            ),
+        }
+
+    @app.get("/research/jobs/{job_id}/script")
+    def get_job_script(job_id: str) -> dict[str, Any]:
+        """返回脚本与音频状态。"""
+        try:
+            record = job_service.get_job(job_id)
+            turns = job_service.get_script(job_id)
+        except JobServiceError as exc:
+            raise _job_http_error(exc) from exc
+        return {
+            "job_id": job_id,
+            "podcast_stale": record.podcast_stale,
+            "turns": [turn.to_dict() for turn in turns],
+        }
+
+    @app.patch("/research/jobs/{job_id}/turns/{index}")
+    def edit_job_turn(job_id: str, index: int, payload: TurnPatch) -> dict[str, Any]:
+        """修改单句台词。"""
+        try:
+            result = job_service.edit_turn(job_id, index, payload.model_dump(exclude_unset=True))
+        except JobServiceError as exc:
+            raise _job_http_error(exc) from exc
+        return {"job_id": job_id, **result}
+
+    @app.post("/research/jobs/{job_id}/turns/{index}/regenerate")
+    def regenerate_job_turn(job_id: str, index: int) -> dict[str, Any]:
+        """重生成单句音频并重新合成整期。"""
+        try:
+            result = job_service.regenerate_turn(job_id, index)
+        except JobServiceError as exc:
+            raise _job_http_error(exc) from exc
+        return {"job_id": job_id, **result}
+
+    @app.post("/research/jobs/{job_id}/podcast/resynthesize")
+    def resynthesize_job(job_id: str) -> dict[str, Any]:
+        """只用现有音频重新合成整期。"""
+        try:
+            result = job_service.resynthesize(job_id)
+        except JobServiceError as exc:
+            raise _job_http_error(exc) from exc
+        return {"job_id": job_id, **result}
+
+    @app.post("/research/jobs/{job_id}/resume")
+    def resume_job(job_id: str, payload: ResumeRequest, request: Request) -> StreamingResponse:
+        """从音频或合成阶段续作。"""
+        try:
+            record = job_service.get_job(job_id)
+            config = job_service.config_for_job(record)
+            generator = job_service.resume_stream(job_id, payload.from_stage)
+        except JobServiceError as exc:
+            raise _job_http_error(exc) from exc
+        except Exception as exc:
+            logger.exception("Failed to resume job %s", job_id)
+            raise HTTPException(status_code=500, detail="续作启动失败") from exc
+        return _sse_stream(generator, job_id, request, config, topic=record.topic)
+
+    @app.post("/research/jobs/{job_id}/cancel")
+    def cancel_job(job_id: str) -> dict[str, str]:
+        """按 job 取消。"""
+        if job_service.registry.cancel(job_id):
+            return {"status": "cancelled", "job_id": job_id}
+        try:
+            job_service.get_job(job_id)
+        except JobServiceError as exc:
+            raise _job_http_error(exc) from exc
+        return {"status": "no_task", "job_id": job_id}
+
+    @app.post("/research/jobs/{job_id}/outline/continue")
+    def continue_job_outline(job_id: str, payload: OutlineContinueRequest) -> dict[str, str]:
+        """按 job 确认报告大纲。"""
+        runtime = job_service.registry.get(job_id)
+        if runtime and not runtime.agent.is_cancelled():
+            if runtime.agent.submit_report_outline_action(payload.action):
+                return {"status": "accepted", "action": payload.action, "job_id": job_id}
+        return {"status": "no_waiting_task", "job_id": job_id}
 
     @app.post("/research/stream")
     async def stream_research(payload: ResearchRequest, request: Request) -> StreamingResponse:
-        """
-        触发流式研究任务。
-        
-        通过 Server-Sent Events (SSE) 实时返回研究进度、日志和部分结果。
-        支持客户端断开连接时自动取消后端任务。
-        """
+        """触发流式研究任务。"""
+        job = None
         try:
             config = _build_config(payload)
-            agent = DeepResearchAgent(config=config)
-            _active_agent["current"] = agent  # 注册活跃 agent 以支持取消
+            job = job_service.create_job(payload.topic, config)
+            agent = job_service.build_agent(config, job)
+            job_service.registry.register(job.job_id, agent)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            logger.exception("Failed to start job")
+            if job is not None:
+                _mark_job(job.job_id, JobStatus.FAILED, str(exc))
+            raise HTTPException(status_code=500, detail="任务启动失败") from exc
 
-        async def event_iterator():
+        return _sse_stream(
+            agent.run_stream(payload.topic),
+            job.job_id,
+            request,
+            config,
+            agent=agent,
+            announce=True,
+            topic=payload.topic,
+        )
+
+    def _job_http_error(exc: JobServiceError) -> HTTPException:
+        return HTTPException(
+            status_code=exc.http_status,
+            detail={"code": exc.code, "message": str(exc)},
+        )
+
+    def _mark_job(job_id: str, status: JobStatus, detail: str | None = None) -> None:
+        try:
+            record = job_service.store.load(job_id)
+            record.status = status
+            if detail:
+                record.error = {
+                    "stage": record.stage.value,
+                    "code": status.value.upper(),
+                    "message": detail,
+                }
+            job_service.store.save_job(record)
+        except Exception:
+            logger.warning("Failed to mark job %s as %s", job_id, status.value)
+
+    def _sse_event(payload: dict[str, Any]) -> str:
+        return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    def _sse_stream(
+        sync_generator: Any,
+        job_id: str,
+        request: Request,
+        config: Configuration,
+        *,
+        agent: DeepResearchAgent | None = None,
+        announce: bool = False,
+        topic: str = "",
+    ) -> StreamingResponse:
+        async def event_iterator() -> Any:
             loop = asyncio.get_running_loop()
-            # 用 asyncio.Queue 桥接同步生成器和异步循环
-            # 生成器在单一后台线程中完整运行，避免并发调用 next() 破坏生成器状态
             event_queue: asyncio.Queue = asyncio.Queue()
-            _SENTINEL = object()  # 生成器结束的哨兵值
+            sentinel = object()
+            stop_flag = {"stop": False}
 
-            def run_generator():
-                """在后台线程中完整运行生成器，将事件逐一推入异步队列。"""
+            def push(event: dict[str, Any]) -> None:
+                payload = dict(event)
+                payload.setdefault("job_id", job_id)
+                loop.call_soon_threadsafe(event_queue.put_nowait, payload)
+
+            def run_generator() -> None:
                 try:
-                    for event in agent.run_stream(payload.topic):
-                        if agent.is_cancelled():
-                            logger.info("Generator stopped: cancel detected")
+                    for event in sync_generator:
+                        if stop_flag["stop"]:
                             break
-                        loop.call_soon_threadsafe(event_queue.put_nowait, event)
+                        if agent is not None and agent.is_cancelled():
+                            break
+                        push(event)
                 except VoxRecError as exc:
                     logger.warning("Business error in generator: %s", exc)
-                    loop.call_soon_threadsafe(
-                        event_queue.put_nowait,
-                        {"type": "error", "detail": str(exc)},
-                    )
+                    push({"type": "error", "detail": str(exc)})
+                except JobServiceError as exc:
+                    logger.warning("Job service error in generator: %s", exc)
+                    push({"type": "error", "detail": str(exc), "code": exc.code})
                 except Exception:
                     logger.exception("Unexpected error in generator")
-                    loop.call_soon_threadsafe(
-                        event_queue.put_nowait,
-                        {"type": "error", "detail": "内部错误，请稍后重试"},
-                    )
+                    push({"type": "error", "detail": "内部错误，请稍后重试"})
                 finally:
-                    loop.call_soon_threadsafe(event_queue.put_nowait, _SENTINEL)
+                    loop.call_soon_threadsafe(event_queue.put_nowait, sentinel)
 
-            # 启动断开连接监控任务
-            async def monitor_disconnect():
+            async def monitor_disconnect() -> None:
                 while True:
                     if await request.is_disconnected():
                         logger.info("Client disconnected detected by monitor")
-                        agent.cancel()
+                        stop_flag["stop"] = True
+                        if agent is not None:
+                            agent.cancel()
                         return
                     await asyncio.sleep(0.5)
 
@@ -490,65 +688,82 @@ def create_app() -> FastAPI:
             started_at = loop.time()
 
             try:
+                if announce:
+                    yield _sse_event(
+                        {
+                            "type": "job_started",
+                            "job_id": job_id,
+                            "topic": topic,
+                            "resumed": False,
+                        }
+                    )
                 while True:
                     try:
-                        # 带超时等待，以便能及时响应取消
                         item = await asyncio.wait_for(event_queue.get(), timeout=1.0)
                     except asyncio.TimeoutError:
-                        # 超时时检查是否已取消（用于客户端断开但生成器还未感知的情况）
-                        if agent.is_cancelled():
-                            logger.info("✅ 本次任务已取消（超时检测）")
-                            yield 'data: {"type": "cancelled", "message": "研究任务已被用户取消"}\n\n'
+                        if agent is not None and agent.is_cancelled():
+                            yield _sse_event({"type": "cancelled", "message": "研究任务已被用户取消"})
                             break
                         now = loop.time()
                         if now - started_at >= config.workflow_max_seconds:
-                            agent.cancel()
-                            error = {
-                                "type": "error",
-                                "detail": f"工作流超过最长运行时间 {config.workflow_max_seconds} 秒，已自动取消",
-                            }
-                            yield f"data: {json.dumps(error, ensure_ascii=False)}\n\n"
+                            stop_flag["stop"] = True
+                            if agent is not None:
+                                agent.cancel()
+                            yield _sse_event(
+                                {
+                                    "type": "error",
+                                    "detail": (
+                                        f"工作流超过最长运行时间 "
+                                        f"{config.workflow_max_seconds} 秒，已自动取消"
+                                    ),
+                                }
+                            )
                             break
                         if now - last_heartbeat_at >= heartbeat_interval:
-                            heartbeat = {
-                                "type": "heartbeat",
-                                "message": "后端仍在处理，请保持页面打开",
-                            }
-                            yield f"data: {json.dumps(heartbeat, ensure_ascii=False)}\n\n"
+                            yield _sse_event(
+                                {
+                                    "type": "heartbeat",
+                                    "message": "后端仍在处理，请保持页面打开",
+                                }
+                            )
                             last_heartbeat_at = now
                         continue
 
-                    # 哨兵：生成器已结束
-                    if item is _SENTINEL:
+                    if item is sentinel:
                         break
 
-                    event = item
-                    yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+                    yield _sse_event(item)
                     last_heartbeat_at = loop.time()
-
-                    if event.get("type") in ("done", "cancelled", "error"):
+                    event_type = item.get("type")
+                    if event_type == "error":
+                        _mark_job(job_id, JobStatus.FAILED, str(item.get("detail") or "任务失败"))
+                        break
+                    if event_type == "cancelled":
+                        _mark_job(job_id, JobStatus.CANCELLED, str(item.get("message") or "任务已取消"))
+                        break
+                    if event_type == "done":
                         break
             finally:
-                # 确保取消信号被设置 —— 这是取消机制的核心：
-                # 前端 abort SSE 后 monitor_task 可能还未检测到断连就被 cancel，
-                # 而 /research/cancel API 到达时 _active_agent 可能已被置 None。
-                # 因此必须在此处显式调用 cancel() 确保后台线程能感知取消。
-                agent.cancel()
+                if agent is not None:
+                    agent.cancel()
                 monitor_task.cancel()
                 try:
                     await monitor_task
                 except asyncio.CancelledError:
                     pass
                 executor.shutdown(wait=False)
-                _active_agent["current"] = None
+                job_service.registry.unregister(job_id)
+                try:
+                    record = job_service.store.load(job_id)
+                    if record.status in JobStatus.running():
+                        _mark_job(job_id, JobStatus.INTERRUPTED, "连接结束，任务未完成")
+                except Exception:
+                    pass
 
         return StreamingResponse(
             event_iterator(),
             media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "Connection": "keep-alive",
-            },
+            headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
         )
 
     return app

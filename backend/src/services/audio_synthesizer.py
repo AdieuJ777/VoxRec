@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -35,7 +36,13 @@ class PodcastSynthesisService:
         # 确保 pydub/ffmpeg 可用 - 假设 ffmpeg 已安装在系统中
         # 如果没有，pydub 可能会发出警告或失败，但我们会捕获异常。
 
-    def synthesize_podcast(self, audio_files: list[str], task_id: str = "default", cancel_check: Callable[[], bool] | None = None) -> str | None:
+    def synthesize_podcast(
+        self,
+        audio_files: list[str],
+        task_id: str = "default",
+        cancel_check: Callable[[], bool] | None = None,
+        output_path: str | Path | None = None,
+    ) -> str | None:
         """
         将音频文件组合成单个播客 MP3。
 
@@ -43,6 +50,7 @@ class PodcastSynthesisService:
             audio_files: 按顺序排列的输入音频文件路径列表。
             task_id: 输出文件名的唯一标识符。
             cancel_check: 可选的取消检查回调，返回 True 表示已取消。
+            output_path: 可选的输出文件路径；默认写入音频目录。
 
         Returns:
             最终播客文件的路径，如果失败则为 None。
@@ -83,14 +91,23 @@ class PodcastSynthesisService:
                 return None
 
             combined = self._apply_intro_bgm(combined)
-            output_filename = f"podcast_{task_id}.mp3"
-            output_path = self._output_dir / output_filename
-            
-            # 导出
-            logger.info("Exporting podcast to %s...", output_path)
-            combined.export(output_path, format="mp3")
-            
-            return str(output_path)
+            if output_path is not None:
+                target_path = Path(output_path)
+            else:
+                target_path = self._output_dir / f"podcast_{task_id}.mp3"
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp_path = target_path.with_name(f".{target_path.stem}.tmp.mp3")
+
+            # 导出到临时文件后原子替换，避免前端读到半成品
+            logger.info("Exporting podcast to %s...", target_path)
+            try:
+                combined.export(tmp_path, format="mp3")
+                os.replace(tmp_path, target_path)
+            finally:
+                if tmp_path.exists():
+                    tmp_path.unlink(missing_ok=True)
+
+            return str(target_path)
 
         except AudioSynthesisError:
             raise

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import logging
+import os
+import wave
 from collections.abc import Callable
 from pathlib import Path
 from threading import Event
@@ -82,6 +84,7 @@ class AudioGenerationService:
         task_id: str = "default",
         progress_callback: Callable[[int, int, str, str], bool | None] | None = None,
         cancel_event: Event | None = None,
+        output_dir: str | Path | None = None,
     ) -> list[str]:
         """为给定的脚本生成音频文件。"""
         if not self._config.tts_api_key:
@@ -90,6 +93,9 @@ class AudioGenerationService:
 
         generated_files = []
         total = len(script)
+        job_layout = output_dir is not None
+        target_dir = Path(output_dir) if output_dir is not None else self._output_dir
+        target_dir.mkdir(parents=True, exist_ok=True)
 
         for index, turn in enumerate(script):
             role = turn.get("role", "")
@@ -104,8 +110,11 @@ class AudioGenerationService:
                 logger.info("Audio generation cancelled before TTS %d/%d", index + 1, total)
                 break
 
-            file_name = f"{task_id}_{index:03d}_{role}.wav"
-            file_path = self._output_dir / file_name
+            if job_layout:
+                file_name = f"{index:03d}_{role}.wav"
+            else:
+                file_name = f"{task_id}_{index:03d}_{role}.wav"
+            file_path = target_dir / file_name
             conversation_context = self._build_conversation_context(script, index)
 
             logger.info("[TTS %d/%d] %s: %s (emotion=%s)", index + 1, total, role, content[:20], emotion)
@@ -129,6 +138,70 @@ class AudioGenerationService:
 
         logger.info("Generated %d audio files for task %s", len(generated_files), task_id)
         return generated_files
+
+    def generate_turn_audio(
+        self,
+        script: list[dict[str, str]],
+        index: int,
+        output_dir: str | Path,
+        *,
+        cancel_event: Event | None = None,
+    ) -> str | None:
+        """重生成单句音频，成功时返回 wav 路径。"""
+        if not self._config.tts_api_key:
+            raise TTSError("TTS API key not configured")
+        if not 0 <= index < len(script):
+            raise IndexError(f"turn index out of range: {index}")
+        if cancel_event and cancel_event.is_set():
+            return None
+
+        turn = script[index]
+        role = str(turn.get("role", ""))
+        content = str(turn.get("content", ""))
+        if not role or not content:
+            raise ValueError("turn role/content is empty")
+
+        target_dir = Path(output_dir)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        file_path = target_dir / f"{index:03d}_{role}.wav"
+        tmp_path = target_dir / f".{index:03d}_{role}.tmp.wav"
+        if tmp_path.exists():
+            tmp_path.unlink()
+
+        emotion = self._normalize_emotion(turn.get("emotion", ""))
+        audio_tag = self._normalize_audio_tag(turn.get("audio_tag", ""))
+        conversation_context = self._build_conversation_context(script, index)
+
+        try:
+            ok = self._call_tts_api(
+                content,
+                role,
+                emotion,
+                audio_tag,
+                tmp_path,
+                conversation_context,
+            )
+            if not ok:
+                raise TTSError("TTS returned failure")
+            os.replace(tmp_path, file_path)
+        except Exception:
+            if tmp_path.exists():
+                tmp_path.unlink(missing_ok=True)
+            raise
+
+        return str(file_path)
+
+    @staticmethod
+    def read_duration_ms(path: str | Path) -> int | None:
+        """读取 wav 时长（毫秒）。"""
+        try:
+            with wave.open(str(path), "rb") as handle:
+                rate = handle.getframerate()
+                if not rate:
+                    return None
+                return int(handle.getnframes() / rate * 1000)
+        except (OSError, wave.Error):
+            return None
 
     # ── 导演模式 style 指令构建 ────────────────────────────────────
 

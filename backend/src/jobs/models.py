@@ -178,3 +178,32 @@ class JobRecord:
             note_id=payload.get("note_id"),
             schema_version=version,
         )
+
+
+EDITABLE_STATUSES = frozenset(
+    {
+        JobStatus.SCRIPT_READY,
+        JobStatus.DONE,
+        JobStatus.FAILED,
+        JobStatus.CANCELLED,
+        JobStatus.INTERRUPTED,
+    }
+)
+
+
+def build_turn_states(script: list[dict[str, Any]]) -> list[ScriptTurnState]:
+    """把脚本 JSON 转为带音频元信息的 turn 列表。"""
+    turns: list[ScriptTurnState] = []
+    for index, item in enumerate(script):
+        role = str(item.get("role", "")).strip()
+        content = str(item.get("content", "")).strip()
+        turns.append(
+            ScriptTurnState(
+                index=index,
+                role=role,
+                content=content,
+                emotion=(str(item["emotion"]).strip() if item.get("emotion") else None),
+                audio_tag=(str(item["audio_tag"]).strip() if item.get("audio_tag") else None),
+            )
+        )
+    return turns

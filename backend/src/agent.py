@@ -14,6 +14,7 @@ from openai import OpenAI
 
 from config import Configuration
 from errors import AudioSynthesisError, ReportError, ScriptError, VoxRecError
+from jobs.models import JobStage, JobStatus, TurnStatus, build_turn_states, now_iso
 from models import SummaryState, SummaryStateOutput, TodoItem
 from services.audio_generator import AudioGenerationService
 from services.audio_synthesizer import PodcastSynthesisService
@@ -29,14 +30,22 @@ logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from agents import DirectorAgent
+    from jobs.store import JobStore
 
 
 class DeepResearchAgent:
     """基于 OpenAI SDK 协调 TODO 驱动的研究工作流。"""
 
-    def __init__(self, config: Configuration | None = None) -> None:
+    def __init__(
+        self,
+        config: Configuration | None = None,
+        job_store: JobStore | None = None,
+        job_id: str | None = None,
+    ) -> None:
         """使用配置和共享工具初始化协调器。"""
         self.config = config or Configuration.from_env()
+        self.job_store = job_store
+        self.job_id = job_id
 
         # OpenAI 客户端（模型在每次请求中指定，客户端可共享）
         self._client = self._init_client()
@@ -133,6 +142,151 @@ class DeepResearchAgent:
         self._tool_event_sink_enabled = sink is not None
         self._tool_tracker.set_event_sink(sink)
 
+    # ------------------------------------------------------------------
+    # Job 持久化钩子
+    # ------------------------------------------------------------------
+    def _has_job(self) -> bool:
+        return self.job_store is not None and self.job_id is not None
+
+    def _job_update(self, **fields: Any) -> None:
+        """更新 job 元信息。"""
+        if not self._has_job():
+            return
+        try:
+            self.job_store.update(self.job_id, **fields)
+        except Exception:
+            logger.exception("Failed to update job metadata")
+
+    def _save_plan(self, state: SummaryState) -> None:
+        """保存任务规划。"""
+        if not self._has_job():
+            return
+        self.job_store.save_json(
+            self.job_id,
+            "plan.json",
+            {"tasks": [self._serialize_task(task) for task in state.todo_items]},
+        )
+        self._job_update(counts={**self._job_counts(state), "tasks": len(state.todo_items)})
+
+    def _save_research(self, state: SummaryState) -> None:
+        """保存研究阶段的摘要与来源。"""
+        if not self._has_job():
+            return
+        tasks = [
+            {
+                "id": task.id,
+                "title": task.title,
+                "intent": task.intent,
+                "query": task.query,
+                "status": task.status,
+                "summary": task.summary,
+                "sources_summary": task.sources_summary,
+                "notices": task.notices,
+            }
+            for task in state.todo_items
+        ]
+        self.job_store.save_json(self.job_id, "research.json", {"tasks": tasks})
+
+    def _save_report(
+        self,
+        state: SummaryState,
+        report: str,
+        outline: dict[str, Any] | None,
+    ) -> None:
+        """保存报告与可选大纲。"""
+        if not self._has_job():
+            return
+        self.job_store.save_text(self.job_id, "report.md", report)
+        if outline:
+            self.job_store.save_json(self.job_id, "outline.json", outline)
+        self._job_update(
+            artifacts={**self._job_artifacts(), "report": "report.md"},
+            stage=JobStage.REPORT,
+        )
+
+    def _save_script(
+        self,
+        state: SummaryState,
+        script: list[dict[str, Any]],
+        blueprint: dict[str, Any] | None,
+    ) -> None:
+        """保存脚本与节目蓝图。"""
+        if not self._has_job():
+            return
+        self.job_store.save_script(self.job_id, build_turn_states(script))
+        if blueprint:
+            self.job_store.save_json(self.job_id, "blueprint.json", blueprint)
+        self._job_update(
+            status=JobStatus.SCRIPT_READY,
+            stage=JobStage.SCRIPT,
+            artifacts={**self._job_artifacts(), "script": "script.json"},
+            counts={**self._job_counts(state), "turns": len(script)},
+        )
+
+    def _save_audio_metadata(self, script: list[dict[str, Any]], audio_files: list[str]) -> None:
+        """把已生成的 wav 路径与时长写回 script.json。"""
+        if not self._has_job() or not audio_files:
+            return
+        turns = self.job_store.load_script(self.job_id) or build_turn_states(script)
+        by_index: dict[int, str] = {}
+        for item in audio_files:
+            name = Path(item).name
+            try:
+                by_index[int(name[:3])] = name
+            except (ValueError, IndexError):
+                continue
+        for turn in turns:
+            name = by_index.get(turn.index)
+            if not name:
+                continue
+            turn.audio_file = f"audio/{name}"
+            turn.duration_ms = AudioGenerationService.read_duration_ms(
+                self.job_store.resolve_artifact(self.job_id, turn.audio_file)
+            )
+            turn.status = TurnStatus.READY
+            turn.updated_at = now_iso()
+        self.job_store.save_script(self.job_id, turns)
+        self._job_update(counts={**self._job_counts_from_turns(turns), "tts_calls": len(audio_files)})
+
+    def _save_podcast(self, podcast_file: str | None) -> None:
+        """记录最终播客文件。"""
+        if not self._has_job() or not podcast_file:
+            return
+        self._job_update(
+            status=JobStatus.DONE,
+            stage=JobStage.DONE,
+            artifacts={**self._job_artifacts(), "podcast": "podcast.mp3"},
+            podcast_stale=False,
+            error=None,
+        )
+
+    def _job_counts(self, state: SummaryState) -> dict[str, int]:
+        """从状态提取计数。"""
+        try:
+            record = self.job_store.load(self.job_id)
+            existing = dict(record.counts)
+        except Exception:
+            existing = {}
+        existing["tasks"] = len(state.todo_items)
+        return existing
+
+    def _job_counts_from_turns(self, turns: list[Any]) -> dict[str, int]:
+        """从脚本 turn 提取计数。"""
+        try:
+            record = self.job_store.load(self.job_id)
+            existing = dict(record.counts)
+        except Exception:
+            existing = {}
+        existing["turns"] = len(turns)
+        return existing
+
+    def _job_artifacts(self) -> dict[str, Any]:
+        """读取现有产物清单。"""
+        try:
+            return dict(self.job_store.load(self.job_id).artifacts)
+        except Exception:
+            return {}
+
     def run(self, topic: str) -> SummaryStateOutput:
         """
         执行研究工作流并返回最终报告（同步模式）。
@@ -227,6 +381,7 @@ class DeepResearchAgent:
             self._waiting_for_outline_confirmation = False
 
         state = SummaryState(research_topic=topic)
+        self._job_update(status=JobStatus.RESEARCHING, stage=JobStage.RESEARCH)
         logger.debug("Starting streaming research: topic=%s", topic)
         yield {"type": "status", "message": "初始化研究流程"}
 
@@ -308,6 +463,8 @@ class DeepResearchAgent:
             )
             state.todo_items = [fallback_result.data["task"]] if fallback_result.success else []
 
+        self._save_plan(state)
+
         channel_map: dict[int, dict[str, Any]] = {}
         for index, task in enumerate(state.todo_items, start=1):
             token = f"task_{task.id}"
@@ -326,6 +483,7 @@ class DeepResearchAgent:
             state.todo_items, channel_map, state,
             error_label="Task",
         )
+        self._save_research(state)
 
     def _run_parallel_tasks(
         self,
@@ -449,6 +607,7 @@ class DeepResearchAgent:
 
     def _stream_report_phase(self, state: SummaryState) -> Iterator[dict[str, Any]]:
         """Phase 2: 生成深度研究报告（含 Self-Refine 精炼）。"""
+        self._job_update(status=JobStatus.REPORTING, stage=JobStage.REPORT)
         yield {
             "type": "stage_change",
             "stage": "report",
@@ -479,6 +638,7 @@ class DeepResearchAgent:
             yield event
         state.structured_report = report
         state.running_summary = report
+        self._save_report(state, report, outline)
         yield {"type": "log", "message": f"报告撰写完成，共 {len(report)} 字符"}
 
         if self.is_cancelled():
@@ -486,6 +646,7 @@ class DeepResearchAgent:
 
         note_event = self._persist_final_report(state, report)
         if note_event:
+            self._job_update(note_id=note_event.get("note_id"))
             yield note_event
 
         # 保存研究记忆（长期记忆）
@@ -645,6 +806,7 @@ class DeepResearchAgent:
                 new_tasks, channel_map, state,
                 error_label="Refine task",
             )
+            self._save_research(state)
 
             # 智能终止：检查信息重复度
             completed_new = [t for t in new_tasks if t.status == "completed" and t.summary]
@@ -749,6 +911,7 @@ class DeepResearchAgent:
 
         Yields 流式事件，最终 return 脚本轮次数 (int)。
         """
+        self._job_update(stage=JobStage.SCRIPT)
         yield {
             "type": "stage_change",
             "stage": "script",
@@ -802,6 +965,8 @@ class DeepResearchAgent:
         script_turns = len(script) if script else 0
         if script_turns == 0:
             raise ScriptError("脚本生成失败：模型返回空脚本，已停止后续音频生成。")
+
+        self._save_script(state, script, blueprint)
 
         yield {"type": "log", "message": f"脚本生成完成，共 {script_turns} 轮对话"}
         yield {
@@ -949,6 +1114,7 @@ class DeepResearchAgent:
     def _stream_audio_phase(self, state: SummaryState, script_turns: int) -> Iterator[dict[str, Any]]:
         """Phase 4: TTS 音频生成 + FFmpeg 合成。"""
         script = state.podcast_script
+        self._job_update(status=JobStatus.AUDIO_GENERATING, stage=JobStage.AUDIO)
 
         yield {
             "type": "stage_change",
@@ -956,7 +1122,12 @@ class DeepResearchAgent:
             "message": "正在调用 TTS 语音引擎生成音频...",
         }
 
-        task_id = f"task_{state.report_note_id}" if state.report_note_id else "task_default"
+        if self._has_job():
+            task_id = self.job_id
+            audio_dir: Path | None = self.job_store.audio_dir(self.job_id)
+        else:
+            task_id = f"task_{state.report_note_id}" if state.report_note_id else "task_default"
+            audio_dir = None
 
         # 使用队列实现实时流式音频进度
         audio_event_queue: Queue[dict[str, Any]] = Queue()
@@ -984,6 +1155,7 @@ class DeepResearchAgent:
                 files = self.audio_generator.generate_audio(
                     script, task_id, audio_progress_callback,
                     cancel_event=self._cancel_event,
+                    output_dir=audio_dir,
                 )
                 audio_result.append(files)
             except Exception as e:
@@ -1030,6 +1202,7 @@ class DeepResearchAgent:
 
         audio_files = audio_result[0] if audio_result else []
         audio_count = len(audio_files) if audio_files else 0
+        self._save_audio_metadata(script or [], audio_files)
 
         if audio_error:
             yield {"type": "log", "message": f"音频生成出错: {audio_error[0]}"}
@@ -1053,15 +1226,27 @@ class DeepResearchAgent:
             return
 
         yield {"type": "log", "message": "使用 FFmpeg 拼接所有语音片段..."}
+        podcast_output = (
+            self.job_store.podcast_path(self.job_id) if self._has_job() else None
+        )
         try:
             podcast_file = self.podcast_synthesizer.synthesize_podcast(
-                audio_files, task_id, cancel_check=self.is_cancelled,
+                audio_files,
+                task_id,
+                cancel_check=self.is_cancelled,
+                output_path=podcast_output,
             )
         except AudioSynthesisError as exc:
             yield {"type": "error", "detail": str(exc)}
             return
         if podcast_file:
-            yield {"type": "podcast_ready", "file": podcast_file}
+            self._save_podcast(podcast_file)
+            yield {
+                "type": "podcast_ready",
+                "file": podcast_file,
+                "job_id": self.job_id,
+                "url": f"/output/jobs/{self.job_id}/podcast.mp3" if self._has_job() else None,
+            }
             yield {"type": "log", "message": f"播客文件生成成功: {podcast_file}"}
         else:
             yield {"type": "log", "message": "播客合成已跳过（无有效音频片段或已取消）"}
