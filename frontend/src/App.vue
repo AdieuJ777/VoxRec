@@ -29,14 +29,28 @@
       :report-outline-review="reportOutlineReview"
       :outline-action-loading="outlineActionLoading"
       :audio-url="audioUrl"
+      :can-edit="canEdit"
+      :resumable-from="resumableFrom"
       @cancel="cancelProduction"
       @download-report="downloadReport"
       @go-player="currentView = 'player'"
       @confirm-outline="confirmOutline"
       @regenerate-outline="regenerateOutline"
+      @edit="openEditor"
+      @resume="resumeProduction"
     />
 
-    <!-- View 3: Player -->
+    <!-- View 3: Editor -->
+    <EditorView
+      v-else-if="currentView === 'editing'"
+      :job-id="jobId || ''"
+      :topic="form.topic"
+      :audio-url="audioUrl"
+      @back="currentView = 'player'"
+      @podcast-updated="onPodcastUpdated"
+    />
+
+    <!-- View 4: Player -->
     <PlayerView
       v-else-if="currentView === 'player'"
       :topic="form.topic"
@@ -49,12 +63,14 @@
 </template>
 
 <script lang="ts" setup>
-import { reactive, ref, nextTick, onMounted } from "vue";
+import { computed, reactive, ref, nextTick, onMounted } from "vue";
 import {
   runResearchStream,
+  runResumeStream,
   cancelResearch,
   continueReportOutline,
   getHealthCheck,
+  getJobDetail,
   type HealthCheckResponse,
   type ReportOutline,
   type ResearchStreamEvent
@@ -62,12 +78,13 @@ import {
 
 import SetupView from "./components/SetupView.vue";
 import ProductionView from "./components/ProductionView.vue";
+import EditorView from "./components/EditorView.vue";
 import PlayerView from "./components/PlayerView.vue";
 import type { LogEntry } from "./components/TerminalLog.vue";
 import type { PodcastBlueprint, ProductionStage } from "./components/ProductionView.vue";
 
 // --- Types ---
-type ViewState = "setup" | "producing" | "player";
+type ViewState = "setup" | "producing" | "editing" | "player";
 type SearchDepth = "quick" | "deep";
 type PodcastDuration = "short" | "standard" | "long";
 type PodcastStyle = "plain" | "professional" | "news";
@@ -103,6 +120,9 @@ let waitingInterval: ReturnType<typeof setInterval> | null = null;
 
 const reportMarkdown = ref("");
 const audioUrl = ref("");
+const jobId = ref<string | null>(null);
+const resumableFrom = ref<"audio" | "synthesis" | null>(null);
+const canEdit = computed(() => Boolean(jobId.value) && podcastReady.value);
 const podcastBlueprint = ref<PodcastBlueprint | null>(null);
 const reportOutlineReview = ref<ReportOutlineReview | null>(null);
 const outlineActionLoading = ref<"approve" | "regenerate" | null>(null);
@@ -178,6 +198,8 @@ async function startProduction() {
   logs.value = [];
   reportMarkdown.value = "";
   audioUrl.value = "";
+  jobId.value = null;
+  resumableFrom.value = null;
   podcastBlueprint.value = null;
   reportOutlineReview.value = null;
   outlineActionLoading.value = null;
@@ -217,7 +239,7 @@ async function startProduction() {
       addLog(`❌ 错误: ${err.message || err}`);
       console.error(err);
       productionStage.value = "error";
-      cancelResearch().catch(() => {});
+      cancelResearch(jobId.value || undefined).catch(() => {});
     }
   } finally {
     stopWaitingAnimation();
@@ -243,8 +265,65 @@ function styleLabel(style: PodcastStyle) {
   return labels[style];
 }
 
+async function refreshJobDetail() {
+  if (!jobId.value) return;
+  try {
+    const detail = await getJobDetail(jobId.value);
+    resumableFrom.value = detail.resumable_from;
+  } catch (err) {
+    console.warn("Failed to load job detail:", err);
+  }
+}
+
+function openEditor() {
+  if (!jobId.value) return;
+  currentView.value = "editing";
+}
+
+function onPodcastUpdated(url: string) {
+  audioUrl.value = url;
+}
+
+async function resumeProduction() {
+  if (!jobId.value || !resumableFrom.value) return;
+  const fromStage = resumableFrom.value;
+  currentView.value = "producing";
+  productionStage.value = "audio";
+  progressPercent.value = 70;
+  reportOutlineReview.value = null;
+  abortController = new AbortController();
+  startWaitingAnimation();
+  addLog(`♻️ 从${fromStage === "audio" ? "音频" : "合成"}阶段继续，复用已有报告与脚本...`);
+  try {
+    await runResumeStream(jobId.value, fromStage, handleStreamEvent, {
+      signal: abortController.signal
+    });
+  } catch (err: any) {
+    if (err.name === "AbortError" || err.message?.includes("aborted")) {
+      addLog("🛑 续作已取消。");
+    } else {
+      addLog(`❌ 续作失败: ${err.message || err}`);
+      productionStage.value = "error";
+    }
+  } finally {
+    stopWaitingAnimation();
+    abortController = null;
+    void refreshJobDetail();
+  }
+}
+
 function handleStreamEvent(event: ResearchStreamEvent) {
   if (event.type === "heartbeat") {
+    return;
+  }
+
+  if (event.type === "job_started") {
+    jobId.value = event.job_id;
+    if (event.resumed) {
+      addLog(`♻️ [JOB] 续作 ${event.job_id}`);
+    } else {
+      addLog(`📦 [JOB] ${event.job_id}`);
+    }
     return;
   }
 
@@ -258,6 +337,7 @@ function handleStreamEvent(event: ResearchStreamEvent) {
     addLog(`❌ [ERROR] ${detail}`);
     stopWaitingAnimation();
     productionStage.value = "error";
+    void refreshJobDetail();
     return;
   }
 
@@ -405,15 +485,16 @@ function handleStreamEvent(event: ResearchStreamEvent) {
   }
 
   if (event.type === "podcast_ready") {
-    const filename = String(event.file).split(/[\\/]/).pop();
-    if (filename) {
-      audioUrl.value = `${apiBaseUrl}/output/audio/${filename}`;
-      podcastReady.value = true;
-      productionStage.value = "done";
-      progressPercent.value = 100;
-      stopWaitingAnimation();
-      addLog(`🎉 [PODCAST] 制作完成: ${filename}`);
-    }
+    const url = event.url
+      ? (event.url.startsWith("http") ? event.url : `${apiBaseUrl}${event.url}`)
+      : `${apiBaseUrl}/output/audio/${String(event.file).split(/[\\/]/).pop() || ""}`;
+    const filename = String(event.file).split(/[\\/]/).pop() || "podcast.mp3";
+    audioUrl.value = `${url}${url.includes("?") ? "&" : "?"}v=${Date.now()}`;
+    podcastReady.value = true;
+    productionStage.value = "done";
+    progressPercent.value = 100;
+    stopWaitingAnimation();
+    addLog(`🎉 [PODCAST] 制作完成: ${filename}`);
   }
 
   if (event.type === "cancelled") {
@@ -421,6 +502,7 @@ function handleStreamEvent(event: ResearchStreamEvent) {
     addLog(`🛑 [CANCELLED] ${msg}`);
     stopWaitingAnimation();
     productionStage.value = "cancelled";
+    void refreshJobDetail();
     return;
   }
 
@@ -432,10 +514,12 @@ function handleStreamEvent(event: ResearchStreamEvent) {
     if (!podcastReady.value && audioProgress.total > 0) {
       productionStage.value = "error";
       addLog("❌ [PODCAST] 播客合成未完成，未收到可播放音频文件");
+      void refreshJobDetail();
       return;
     }
 
     productionStage.value = "done";
+    void refreshJobDetail();
   }
 }
 
@@ -443,7 +527,7 @@ async function submitOutlineAction(action: "approve" | "regenerate") {
   if (!reportOutlineReview.value || outlineActionLoading.value) return;
   outlineActionLoading.value = action;
   try {
-    const result = await continueReportOutline(action);
+    const result = await continueReportOutline(action, jobId.value || undefined);
     if (result.status !== "accepted") {
       addLog("⚠️ [OUTLINE] 当前没有等待确认的大纲任务");
       outlineActionLoading.value = null;
@@ -475,7 +559,7 @@ function cancelProduction() {
     addLog("🛑 用户请求取消制作...");
 
     // 1. 先显式通知后端取消，减少仅依赖断连检测的延迟
-    cancelResearch().catch(() => {});
+    cancelResearch(jobId.value || undefined).catch(() => {});
 
     // 2. 再中断 SSE 连接 — 后端 monitor_disconnect 仍作为后备
     if (abortController) {
@@ -502,6 +586,8 @@ function resetApp() {
   reportOutlineReview.value = null;
   outlineActionLoading.value = null;
   audioUrl.value = "";
+  jobId.value = null;
+  resumableFrom.value = null;
   stopWaitingAnimation();
 }
 

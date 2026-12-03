@@ -166,6 +166,17 @@
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
                 播放器
               </button>
+              <button v-if="canEdit" class="mp3-action-secondary" @click="$emit('edit')" aria-label="编辑台词">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                编辑台词
+              </button>
+            </div>
+
+            <div v-if="resumableFrom && !podcastReady && (isError || isCancelled)" class="mp3-actions">
+              <button class="mp3-action-primary" @click="$emit('resume')" aria-label="从脚本继续制作">
+                从脚本继续
+              </button>
+              <span class="mp3-file-meta">已完成的报告与脚本会复用，不会重新搜索</span>
             </div>
           </section>
         </div>
@@ -359,6 +370,8 @@ const props = defineProps<{
   reportOutlineReview: ReportOutlineReview | null;
   outlineActionLoading: "approve" | "regenerate" | null;
   audioUrl: string;
+  canEdit?: boolean;
+  resumableFrom?: "audio" | "synthesis" | null;
 }>();
 
 defineEmits<{
@@ -367,6 +380,8 @@ defineEmits<{
   goPlayer: [];
   confirmOutline: [];
   regenerateOutline: [];
+  edit: [];
+  resume: [];
 }>();
 
 const terminalRef = ref<InstanceType<typeof TerminalLog> | null>(null);
