@@ -79,6 +79,8 @@ export interface JobRecord {
   podcast_stale: boolean;
   artifacts: Record<string, string>;
   config_snapshot: Record<string, unknown>;
+  timings?: Record<string, number>;
+  counts?: Record<string, number>;
   error?: { stage?: string; code?: string; message?: string } | null;
   note_id?: string | null;
 }

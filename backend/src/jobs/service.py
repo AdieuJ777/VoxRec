@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -242,8 +242,8 @@ class JobService:
             job.stage = JobStage.DONE
             job.error = None
             job.podcast_stale = False
-            job.timings["tts"] = tts_ms
-            job.timings["synthesis"] = synthesis_ms
+            job.timings["regenerate_tts"] = tts_ms
+            job.timings["regenerate_synthesis"] = synthesis_ms
             job.artifacts["podcast"] = "podcast.mp3"
             self.store.save_job(job)
             return {
@@ -272,7 +272,7 @@ class JobService:
             elapsed = round((time.monotonic() - started) * 1000)
             job.podcast_stale = False
             job.error = None
-            job.timings["synthesis"] = elapsed
+            job.timings["resynthesis"] = elapsed
             job.artifacts["podcast"] = "podcast.mp3"
             self.store.save_job(job)
             return {
@@ -286,7 +286,12 @@ class JobService:
     # ------------------------------------------------------------------
     # 续作
     # ------------------------------------------------------------------
-    def resume_stream(self, job_id: str, from_stage: str) -> Iterator[dict[str, Any]]:
+    def resume_stream(
+        self,
+        job_id: str,
+        from_stage: str,
+        cancel_check: Callable[[], bool] | None = None,
+    ) -> Iterator[dict[str, Any]]:
         """从音频或合成阶段续作，返回与首次生成一致的事件流。"""
         if from_stage not in {"audio", "synthesis"}:
             raise JobStateInvalidError("from must be 'audio' or 'synthesis'")
@@ -320,13 +325,17 @@ class JobService:
                     job.status = JobStatus.AUDIO_GENERATING
                     job.stage = JobStage.AUDIO
                     self.store.save_job(job)
-                    yield from self._resume_audio(job, turns, config)
+                    yield from self._resume_audio(job, turns, config, cancel_check)
                 else:
                     yield {
                         "type": "stage_change",
                         "stage": "synthesis",
                         "message": "正在用现有音频重新合成整期...",
                     }
+
+                if cancel_check and cancel_check():
+                    yield {"type": "cancelled", "message": "续作已取消", "job_id": job_id}
+                    return
 
                 podcast = self._synthesize(job, turns, config)
                 job.status = JobStatus.DONE
@@ -363,6 +372,7 @@ class JobService:
         job: JobRecord,
         turns: list[ScriptTurnState],
         config: Configuration,
+        cancel_check: Callable[[], bool] | None = None,
     ) -> Iterator[dict[str, Any]]:
         """补齐缺失音频并逐个产出进度事件。"""
         audio = AudioGenerationService(config)
@@ -376,6 +386,9 @@ class JobService:
         yield {"type": "audio_start", "total": total, "job_id": job.job_id}
 
         for turn in turns:
+            if cancel_check and cancel_check():
+                yield {"type": "cancelled", "message": "续作已取消", "job_id": job.job_id}
+                return
             existing = None
             if turn.audio_file:
                 candidate = self.store.resolve_artifact(job.job_id, turn.audio_file)

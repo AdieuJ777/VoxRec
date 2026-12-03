@@ -29,6 +29,23 @@
               台词已修改，当前音频尚未包含最新内容
             </div>
 
+            <div v-if="timingRows.length || totalMs" class="mt-4 rounded-xl border border-white/10 bg-black/20 p-3">
+              <p class="text-[10px] uppercase tracking-[0.2em] text-gray-500">制作信息</p>
+              <div class="mt-2 flex flex-col gap-1 text-[11px] text-gray-400">
+                <div v-for="row in timingRows" :key="row.key" class="flex justify-between">
+                  <span>{{ row.label }}</span>
+                  <span class="font-mono">{{ (row.ms / 1000).toFixed(1) }}s</span>
+                </div>
+                <div v-if="totalMs" class="flex justify-between border-t border-white/10 pt-1 text-gray-300">
+                  <span>总计</span>
+                  <span class="font-mono">{{ ((totalMs || 0) / 1000).toFixed(1) }}s</span>
+                </div>
+              </div>
+              <p v-if="job?.counts?.turns" class="mt-2 text-[10px] text-gray-500">
+                {{ job?.counts?.turns }} 句对话 · TTS {{ job?.counts?.tts_calls || 0 }} 次
+              </p>
+            </div>
+
             <button
               class="mt-4 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-gray-200 hover:bg-white/10 disabled:opacity-50"
               :disabled="resynthesizing || regenerating !== null"
@@ -118,13 +135,15 @@
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import {
   API_BASE_URL,
+  getJobDetail,
   getJobScript,
   regenerateJobTurn,
   resynthesizeJob,
   updateJobTurn,
+  type JobRecord,
   type ScriptTurn
 } from "../services/api";
 
@@ -140,6 +159,7 @@ const emit = defineEmits<{
 }>();
 
 const turns = ref<ScriptTurn[]>([]);
+const job = ref<JobRecord | null>(null);
 const loading = ref(true);
 const error = ref("");
 const saving = ref<number | null>(null);
@@ -147,6 +167,29 @@ const regenerating = ref<number | null>(null);
 const resynthesizing = ref(false);
 const podcastStale = ref(false);
 const localAudioUrl = ref(props.audioUrl);
+
+const TIMING_LABELS: Record<string, string> = {
+  research: "研究",
+  report: "报告",
+  script: "脚本",
+  audio: "语音",
+  synthesis: "合成",
+  regenerate_tts: "上次单句 TTS",
+  regenerate_synthesis: "上次单句合成",
+  resynthesis: "上次重新合成"
+};
+
+const timingRows = computed(() => {
+  const timings = job.value?.timings || {};
+  return Object.entries(TIMING_LABELS)
+    .filter(([key]) => typeof timings[key] === "number")
+    .map(([key, label]) => ({ key, label, ms: timings[key] }));
+});
+
+const totalMs = computed(() => {
+  const value = job.value?.timings?.total;
+  return typeof value === "number" ? value : null;
+});
 
 function absoluteUrl(url: string): string {
   return url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
@@ -170,6 +213,12 @@ async function loadScript() {
     const payload = await getJobScript(props.jobId);
     turns.value = payload.turns;
     podcastStale.value = payload.podcast_stale;
+    try {
+      const detail = await getJobDetail(props.jobId);
+      job.value = detail.job;
+    } catch {
+      job.value = null;
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
   } finally {

@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
@@ -96,6 +97,21 @@ class ResumeRequest(BaseModel):
         alias="from",
         description="从音频阶段补齐，或只重新合成",
     )
+
+
+class ResumeController:
+    """为续作提供与 agent 一致的取消接口。"""
+
+    def __init__(self) -> None:
+        self._event = threading.Event()
+
+    def cancel(self) -> None:
+        """请求取消。"""
+        self._event.set()
+
+    def is_cancelled(self) -> bool:
+        """返回是否已取消。"""
+        return self._event.is_set()
 
 
 class PodcastScript(BaseModel):
@@ -551,13 +567,26 @@ def create_app() -> FastAPI:
         try:
             record = job_service.get_job(job_id)
             config = job_service.config_for_job(record)
-            generator = job_service.resume_stream(job_id, payload.from_stage)
+            controller = ResumeController()
+            generator = job_service.resume_stream(
+                job_id,
+                payload.from_stage,
+                cancel_check=controller.is_cancelled,
+            )
+            job_service.registry.register(job_id, controller)
         except JobServiceError as exc:
             raise _job_http_error(exc) from exc
         except Exception as exc:
             logger.exception("Failed to resume job %s", job_id)
             raise HTTPException(status_code=500, detail="续作启动失败") from exc
-        return _sse_stream(generator, job_id, request, config, topic=record.topic)
+        return _sse_stream(
+            generator,
+            job_id,
+            request,
+            config,
+            agent=controller,
+            topic=record.topic,
+        )
 
     @app.post("/research/jobs/{job_id}/cancel")
     def cancel_job(job_id: str) -> dict[str, str]:
@@ -626,6 +655,36 @@ def create_app() -> FastAPI:
         except Exception:
             logger.warning("Failed to mark job %s as %s", job_id, status.value)
 
+    def _persist_stage_timings(
+        job_id: str,
+        marks: dict[str, int],
+        total_ms: int,
+    ) -> None:
+        if not marks and not total_ms:
+            return
+        try:
+            record = job_service.store.load(job_id)
+            timings: dict[str, int] = {}
+            research_end = marks.get("report")
+            report_end = marks.get("script")
+            script_end = marks.get("audio")
+            audio_end = marks.get("synthesis")
+            if research_end is not None:
+                timings["research"] = research_end
+            if report_end is not None and research_end is not None:
+                timings["report"] = report_end - research_end
+            if script_end is not None and report_end is not None:
+                timings["script"] = script_end - report_end
+            if audio_end is not None and script_end is not None:
+                timings["audio"] = audio_end - script_end
+            if audio_end is not None:
+                timings["synthesis"] = total_ms - audio_end
+            timings["total"] = total_ms
+            record.timings.update(timings)
+            job_service.store.save_job(record)
+        except Exception:
+            logger.warning("Failed to persist timings for job %s", job_id)
+
     def _sse_event(payload: dict[str, Any]) -> str:
         return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
@@ -686,6 +745,7 @@ def create_app() -> FastAPI:
             heartbeat_interval = max(config.sse_heartbeat_interval, 5)
             last_heartbeat_at = loop.time()
             started_at = loop.time()
+            stage_marks: dict[str, int] = {}
 
             try:
                 if announce:
@@ -735,6 +795,10 @@ def create_app() -> FastAPI:
                     yield _sse_event(item)
                     last_heartbeat_at = loop.time()
                     event_type = item.get("type")
+                    if event_type == "stage_change":
+                        stage_marks[str(item.get("stage"))] = round(
+                            (loop.time() - started_at) * 1000
+                        )
                     if event_type == "error":
                         _mark_job(job_id, JobStatus.FAILED, str(item.get("detail") or "任务失败"))
                         break
@@ -753,6 +817,11 @@ def create_app() -> FastAPI:
                     pass
                 executor.shutdown(wait=False)
                 job_service.registry.unregister(job_id)
+                _persist_stage_timings(
+                    job_id,
+                    stage_marks,
+                    round((loop.time() - started_at) * 1000),
+                )
                 try:
                     record = job_service.store.load(job_id)
                     if record.status in JobStatus.running():
