@@ -149,6 +149,14 @@ class JobService:
         except JobStoreError as exc:
             raise JobStateInvalidError(str(exc)) from exc
 
+    def get_report(self, job_id: str) -> str:
+        """读取 job 的报告正文。"""
+        self.get_job(job_id)
+        try:
+            return self.store.load_text(job_id, "report.md")
+        except JobStoreError as exc:
+            raise JobStateInvalidError(str(exc)) from exc
+
     # ------------------------------------------------------------------
     # 编辑
     # ------------------------------------------------------------------

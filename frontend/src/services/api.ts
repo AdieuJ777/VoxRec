@@ -230,6 +230,10 @@ export async function getJobScript(jobId: string): Promise<JobScriptResponse> {
   return requestJson<JobScriptResponse>(`${baseURL}/research/jobs/${encodeURIComponent(jobId)}/script`);
 }
 
+export async function getJobReport(jobId: string): Promise<{ job_id: string; report: string }> {
+  return requestJson(`${baseURL}/research/jobs/${encodeURIComponent(jobId)}/report`);
+}
+
 export async function updateJobTurn(
   jobId: string,
   index: number,

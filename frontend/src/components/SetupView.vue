@@ -63,6 +63,25 @@
             </ul>
           </div>
 
+          <!-- Previous job -->
+          <div
+            v-if="recentJob"
+            class="mb-5 rounded-xl border border-blue-400/20 bg-blue-500/10 p-3.5 flex items-center gap-3"
+          >
+            <div class="min-w-0 flex-1">
+              <p class="text-[10px] uppercase tracking-[0.2em] text-blue-300/70">上次制作</p>
+              <p class="text-sm text-gray-200 truncate">{{ recentJob.topic }}</p>
+              <p class="text-[11px] text-gray-500 truncate">{{ recentJob.meta }}</p>
+            </div>
+            <button
+              type="button"
+              class="shrink-0 rounded-lg bg-blue-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-400"
+              @click="$emit('openRecent')"
+            >
+              {{ recentActionLabel || "继续" }}
+            </button>
+          </div>
+
           <!-- Input area -->
           <div class="mb-5">
             <label for="topic-input" class="block text-sm font-medium text-gray-300 mb-2.5 flex items-center gap-2">
@@ -193,11 +212,14 @@ const enableIntroBgm = defineModel<boolean>("enableIntroBgm", { required: true }
 const props = defineProps<{
   healthCheck: HealthCheckResponse | null;
   healthLoading: boolean;
+  recentJob?: { topic: string; meta: string } | null;
+  recentActionLabel?: string;
 }>();
 
 const emit = defineEmits<{
   start: [topic: string];
   refreshHealth: [];
+  openRecent: [];
 }>();
 
 const showHealthDetails = ref(false);

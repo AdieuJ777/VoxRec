@@ -534,6 +534,15 @@ def create_app() -> FastAPI:
             "turns": [turn.to_dict() for turn in turns],
         }
 
+    @app.get("/research/jobs/{job_id}/report")
+    def get_job_report(job_id: str) -> dict[str, Any]:
+        """返回 job 的研究报告 Markdown。"""
+        try:
+            report = job_service.get_report(job_id)
+        except JobServiceError as exc:
+            raise _job_http_error(exc) from exc
+        return {"job_id": job_id, "report": report}
+
     @app.patch("/research/jobs/{job_id}/turns/{index}")
     def edit_job_turn(job_id: str, index: int, payload: TurnPatch) -> dict[str, Any]:
         """修改单句台词。"""

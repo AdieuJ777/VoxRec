@@ -10,8 +10,11 @@
       v-model:enable-intro-bgm="form.enableIntroBgm"
       :health-check="healthCheck"
       :health-loading="healthLoading"
+      :recent-job="recentJob ? { topic: recentJob.topic, meta: recentMeta } : null"
+      :recent-action-label="recentActionLabel"
       @start="startProduction"
       @refresh-health="refreshHealthCheck"
+      @open-recent="openRecentJob"
     />
 
     <!-- View 2: Production -->
@@ -71,7 +74,10 @@ import {
   continueReportOutline,
   getHealthCheck,
   getJobDetail,
+  getJobReport,
+  listJobs,
   type HealthCheckResponse,
+  type JobRecord,
   type ReportOutline,
   type ResearchStreamEvent
 } from "./services/api";
@@ -123,6 +129,35 @@ const audioUrl = ref("");
 const jobId = ref<string | null>(null);
 const resumableFrom = ref<"audio" | "synthesis" | null>(null);
 const canEdit = computed(() => Boolean(jobId.value) && podcastReady.value);
+const recentJob = ref<JobRecord | null>(null);
+const recentResumable = ref<"audio" | "synthesis" | null>(null);
+const recentHasPodcast = ref(false);
+
+const STATUS_LABELS: Record<string, string> = {
+  done: "已完成",
+  failed: "失败",
+  cancelled: "已取消",
+  interrupted: "已中断",
+  script_ready: "脚本就绪",
+  researching: "研究中",
+  reporting: "撰写报告",
+  audio_generating: "生成音频",
+  created: "已创建"
+};
+
+const recentMeta = computed(() => {
+  if (!recentJob.value) return "";
+  const label = STATUS_LABELS[recentJob.value.status] || recentJob.value.status;
+  const time = new Date(recentJob.value.updated_at).toLocaleString();
+  return `${label} · ${time}`;
+});
+
+const recentActionLabel = computed(() => {
+  if (recentResumable.value === "audio") return "继续制作";
+  if (recentResumable.value === "synthesis") return "继续合成";
+  if (recentHasPodcast.value) return "打开上一期";
+  return "继续";
+});
 const podcastBlueprint = ref<PodcastBlueprint | null>(null);
 const reportOutlineReview = ref<ReportOutlineReview | null>(null);
 const outlineActionLoading = ref<"approve" | "regenerate" | null>(null);
@@ -263,6 +298,74 @@ function styleLabel(style: PodcastStyle) {
     news: "新闻播报"
   };
   return labels[style];
+}
+
+function absoluteApiUrl(url: string): string {
+  return url.startsWith("http") ? url : `${apiBaseUrl}${url}`;
+}
+
+async function loadJobReport(id: string) {
+  try {
+    const payload = await getJobReport(id);
+    reportMarkdown.value = payload.report;
+    reportReady.value = Boolean(payload.report);
+  } catch (err) {
+    console.warn("Failed to load job report:", err);
+    reportMarkdown.value = "";
+    reportReady.value = false;
+  }
+}
+
+async function loadRecentJob() {
+  try {
+    const { jobs } = await listJobs(8);
+    for (const job of jobs) {
+      if (!["done", "failed", "cancelled", "interrupted", "script_ready"].includes(job.status)) {
+        continue;
+      }
+      const detail = await getJobDetail(job.job_id);
+      const hasPodcast = Boolean(detail.podcast_url);
+      if (detail.resumable_from || (job.status === "done" && hasPodcast)) {
+        recentJob.value = job;
+        recentResumable.value = detail.resumable_from;
+        recentHasPodcast.value = hasPodcast;
+        return;
+      }
+    }
+    recentJob.value = null;
+    recentResumable.value = null;
+    recentHasPodcast.value = false;
+  } catch (err) {
+    console.warn("Failed to load recent job:", err);
+    recentJob.value = null;
+  }
+}
+
+async function openRecentJob() {
+  const job = recentJob.value;
+  if (!job) return;
+  try {
+    const detail = await getJobDetail(job.job_id);
+    jobId.value = job.job_id;
+    form.topic = detail.job.topic;
+    resumableFrom.value = detail.resumable_from;
+    await loadJobReport(job.job_id);
+
+    if (detail.resumable_from) {
+      await resumeProduction();
+      return;
+    }
+
+    if (detail.podcast_url) {
+      audioUrl.value = `${absoluteApiUrl(detail.podcast_url)}?v=${Date.now()}`;
+      podcastReady.value = true;
+      productionStage.value = "done";
+      progressPercent.value = 100;
+      currentView.value = "player";
+    }
+  } catch (err) {
+    console.error("Failed to open recent job:", err);
+  }
 }
 
 async function refreshJobDetail() {
@@ -589,6 +692,7 @@ function resetApp() {
   jobId.value = null;
   resumableFrom.value = null;
   stopWaitingAnimation();
+  void loadRecentJob();
 }
 
 function downloadReport() {
@@ -606,6 +710,7 @@ function downloadReport() {
 
 onMounted(() => {
   refreshHealthCheck();
+  void loadRecentJob();
 });
 </script>
 
