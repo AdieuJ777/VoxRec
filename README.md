@@ -228,7 +228,7 @@ v2.0 在管线外增加 job 层：`job_id` + `output/jobs/{job_id}/` 落盘，�
 - [评测与成本方法](docs/eval-method.md)
 - [产品需求文档 PRD](docs/VoxRec_PRD.md)
 - [AI 语音播客竞品分析](docs/豆包播客竞品分析.md)
-- [项目迁移上下文](docs/项目迁移上下文.md)
+- [决策记录](docs/决策记录.md)
 
 ## 开源记录
 
