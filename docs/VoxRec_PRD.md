@@ -165,7 +165,7 @@ VoxRec 的核心假设是：如果 AI 能把开放主题自动转化为结构化
 
 | 项目 | 说明 |
 | --- | --- |
-| TTS | MiMo-V2.5-TTS |
+| TTS | MiMo-V2.5-TTS（V2.6 系列为文本模型，不提供 TTS） |
 | 语音控制 | 导演模式、VoiceDesign、音频标签 |
 | 拼接 | pydub + FFmpeg |
 | 输出 | MP3 文件 |

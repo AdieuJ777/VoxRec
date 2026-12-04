@@ -46,7 +46,7 @@ def is_retryable_api_error(exc: Exception) -> bool:
     if isinstance(status_code, int):
         return status_code in RETRYABLE_STATUS_CODES or status_code >= 500
     exc_name = exc.__class__.__name__.lower()
-    if any(token in exc_name for token in ("connection", "connect", "timeout", "temporarily")):
+    if any(token in exc_name for token in ("connection", "connect", "timeout", "temporarily", "ssl")):
         return True
     return False
 

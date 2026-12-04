@@ -6,7 +6,7 @@ VoxRec 是一个本地运行的 AI 播客工作台。输入一个主题，它会
 
 它不是一个"主题进、音频出"的一次性生成器，也不是一个套壳 TTS。VoxRec 真正想解决的是：**当 AI 已经能生成内容之后，人如何把它改成自己愿意发布的样子。**
 
-> **当前状态：** v2.0 代码完成，离线验证与前端构建通过；真实 LLM / 搜索 / TTS / FFmpeg 链路尚待配置环境后验收。下文描述的是当前代码能力与设计意图，不代表已完成线上验证。
+> **当前状态：** v2.0 已完成 quick / deep 真实链路、单句重生成和两种续作的首轮实测（见 `docs/measured.md`）；3–5 人听测、成本估算与配置对比尚未开始。下文描述的是当前代码能力与首轮实测结果。
 
 ---
 
@@ -68,6 +68,20 @@ VoxRec 的早期版本以 **DeepCast** 为名，曾作为毕业设计项目合�
 | 产品定位 | 深度研究播客 Demo | 可控的 AI 播客工作台 |
 
 研究能力、报告双输出、节目蓝图和导演模式 TTS 被保留下来；变化的是"生成之后还能做什么"。
+
+---
+
+## 首轮实测（小样本）
+
+| 场景 | 结果 |
+|---|---|
+| A1 quick | TTFA 85.4s / 总耗时 185.1s；5/5 任务、17 句、成片 395s |
+| A2 deep | TTFA 496.7s / 总耗时 596.5s；8 任务、23 句、成片 331s；报告阶段 320s |
+| 单句编辑 + 重生成 | 10.3s；只有目标 wav 变化，成片时长差 -640ms 与预期一致 |
+| 音频续作 | 11.5s；补齐 1 句并重新合成 |
+| 合成续作 | 2.9s；不调用 TTS，直接重拼 |
+
+> 单次运行，不构成稳定性结论；环境、原始数据和已知问题见 [`docs/measured.md`](docs/measured.md)。
 
 ---
 
@@ -200,7 +214,7 @@ v2.0 在管线外增加 job 层：`job_id` + `output/jobs/{job_id}/` 落盘，�
 - 后端：Python 3.10+、FastAPI、Pydantic、OpenAI SDK
 - 编排：自研轻量多 Agent（Director + Planner / Researcher / Writer / Critic）
 - 模型：DeepSeek（quick：`deepseek-v4-flash`，deep：`deepseek-v4-pro`）
-- 语音：MiMo-V2.5-TTS（导演模式 + 可选 VoiceDesign）
+- 语音：MiMo-V2.5-TTS（导演模式 + 可选 VoiceDesign）；V2.6 系列为文本模型，不提供 TTS
 - 搜索：Tavily + SerpApi 混合搜索
 - 前端：Vue 3、Vite、TypeScript、Tailwind CSS 4 + DaisyUI 5
 - 任务状态：文件系统 job 层，原子 JSON，无数据库
@@ -214,7 +228,7 @@ v2.0 在管线外增加 job 层：`job_id` + `output/jobs/{job_id}/` 落盘，�
 - 编辑只支持修改现有句子，不支持增删、排序和音频历史版本；
 - 章节化回听、报告与音频互链尚未实现（v2.1）；
 - 文档输入（URL/PDF）尚未实现，是否启动取决于评测数据（v2.2）；
-- 真实链路、延迟、成本和听感仍需在配置环境后验收。
+- 真实链路已跑通 quick / deep、单句重生成和续作；听感评分、成本估算和稳定性复测仍待补。
 
 后续路线见 [`docs/planning/v2-四周计划.md`](docs/planning/v2-四周计划.md)：先跑基线和单句重生成 spike，再补章节化回听和指标面板，最后用固定评测集决定下一项能力。
 
@@ -223,6 +237,7 @@ v2.0 在管线外增加 job 层：`job_id` + `output/jobs/{job_id}/` 落盘，�
 ## 文档
 
 - [v2.0 详细设计：可控生产](docs/v2.0-详细设计.md)
+- [首轮实测记录](docs/measured.md)
 - [v2.0 四周计划与评测方案](docs/planning/v2-四周计划.md)
 - [评测集 v1](docs/eval-set-v1.md)
 - [评测与成本方法](docs/eval-method.md)

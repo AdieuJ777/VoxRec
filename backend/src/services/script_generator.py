@@ -220,7 +220,7 @@ class ScriptGenerationService:
                 temperature=0.7,
                 max_tokens=4096,
                 timeout=self._config.llm_long_timeout,
-                response_transform=self._normalize_blueprint,
+                response_transform=self._normalize_script_payload,
             )
 
             script = self._extract_turns(result)
@@ -314,6 +314,26 @@ class ScriptGenerationService:
         except VoxRecError as e:
             logger.warning("Podcast blueprint generation failed; falling back to direct script generation: %s", e)
         return None
+
+    @staticmethod
+    def _normalize_script_payload(payload: object) -> object:
+        """把脚本里可选的 null 字段规范化为 schema 可接受的形式。"""
+        if not isinstance(payload, dict):
+            return payload
+        for key in ("turns", "script", "dialogue", "items"):
+            turns = payload.get(key)
+            if not isinstance(turns, list):
+                continue
+            for turn in turns:
+                if not isinstance(turn, dict):
+                    continue
+                for field in ("role", "content", "emotion"):
+                    if turn.get(field) is None:
+                        turn[field] = ""
+                if turn.get("audio_tag") is None:
+                    turn.pop("audio_tag", None)
+            break
+        return payload
 
     @staticmethod
     def _normalize_blueprint(payload: object) -> object:

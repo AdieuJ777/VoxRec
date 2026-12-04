@@ -93,12 +93,12 @@ class Configuration(BaseModel):
     tts_model: str = Field(
         default="mimo-v2.5-tts",
         title="TTS 模型",
-        description="TTS 服务的模型标识符",
+        description="TTS 服务的模型标识符；V2.6 系列为文本模型，不用于 TTS",
     )
     tts_voice_design_model: str = Field(
         default="mimo-v2.5-tts-voicedesign",
         title="TTS 音色设计模型",
-        description="通过文本描述自定义音色的 TTS 模型 ID",
+        description="通过文本描述自定义音色的 TTS 模型 ID；V2.6 系列不提供该能力",
     )
     enable_tts_voice_design: bool = Field(
         default=False,

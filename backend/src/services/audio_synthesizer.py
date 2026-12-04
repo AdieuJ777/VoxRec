@@ -30,7 +30,10 @@ class PodcastSynthesisService:
         
         # 如果提供了 ffmpeg 路径，则进行配置
         if config.ffmpeg_path:
-            AudioSegment.converter = config.ffmpeg_path
+            ffmpeg_path = Path(config.ffmpeg_path)
+            AudioSegment.converter = str(ffmpeg_path)
+            # pydub 通过 PATH 查找 ffprobe，需把 ffmpeg 所在目录加入 PATH
+            os.environ["PATH"] = str(ffmpeg_path.parent) + os.pathsep + os.environ.get("PATH", "")
             logger.info("Configured ffmpeg path: %s", config.ffmpeg_path)
         
         # 确保 pydub/ffmpeg 可用 - 假设 ffmpeg 已安装在系统中

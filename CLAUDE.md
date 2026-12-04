@@ -67,4 +67,4 @@ Frontend: Vue 3 Composition API (`<script setup>`) + TypeScript + Tailwind CSS 4
 - `main.py` does `sys.path.insert(0, ...)` to add `src/` dir before importing sibling modules. This is required for both direct run and uvicorn.
 - Thread safety: `threading.Lock` for shared state, `threading.Event` for cancellation.
 - LLM defaults: `deepseek-v4-flash` (quick) / `deepseek-v4-pro` (deep). Reasoning effort: `high` or `max` for DeepSeek thinking mode.
-- TTS: MiMo-V2.5-TTS with director mode + VoiceDesign. Preset voices: Host "苏打", Guest "茉莉".
+- TTS: MiMo-V2.5-TTS with director mode + VoiceDesign. Preset voices: Host "苏打", Guest "茉莉". MiMo-V2.6 models are text-only and do not provide TTS; keep the v2.5-tts model family for audio.

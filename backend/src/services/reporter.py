@@ -191,6 +191,7 @@ class ReportingService:
             report_writer_instructions.strip(),
             prompt,
             enable_thinking=True,
+            max_tokens=12000,
             timeout=self._config.llm_long_timeout,
         )
 
@@ -534,6 +535,7 @@ class ReportingService:
                 report_writer_instructions.strip(),
                 prompt,
                 enable_thinking=True,
+                max_tokens=12000,
                 timeout=self._config.llm_long_timeout,
             )
         except VoxRecError as exc:

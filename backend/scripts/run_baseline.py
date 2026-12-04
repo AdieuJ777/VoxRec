@@ -22,8 +22,8 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 import agents.researcher as researcher_module
 import services.llm as llm_module
-from agent import DeepResearchAgent
 from config import Configuration
+from jobs.service import JobService
 from services.audio_generator import AudioGenerationService
 from services.audio_synthesizer import PodcastSynthesisService
 
@@ -281,7 +281,9 @@ def main() -> int:
     install_audio_counters(counters)
     install_snapshot_recorder(args.topic_id, snapshot_root)
 
-    agent = DeepResearchAgent(config=config)
+    job_service = JobService()
+    job = job_service.create_job(topic, config)
+    agent = job_service.build_agent(config, job)
     started_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     start = time.monotonic()
     marks: dict[str, float] = {}
@@ -348,6 +350,7 @@ def main() -> int:
 
     result = {
         "run_id": run_id,
+        "job_id": job.job_id,
         "topic_id": args.topic_id,
         "topic": topic,
         "config_id": f"baseline-{args.mode}",
@@ -381,11 +384,23 @@ def main() -> int:
         "llm_call_details": counters.llm_calls,
         "tts_call_details": counters.tts_calls,
     }
+    timings = {key: value for key, value in result["stage_ms"].items() if value is not None}
+    if result["total_ms"] is not None:
+        timings["total"] = result["total_ms"]
+    counts_for_job = dict(counts)
+    counts_for_job["turns"] = len(script or [])
+    counts_for_job["tts_calls"] = result["tts_calls"]
+    try:
+        job_service.store.update(job.job_id, timings=timings, counts=counts_for_job)
+    except Exception:
+        pass
+
     (output_dir / "result.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
     print(f"run_id: {run_id}")
+    print(f"job_id: {job.job_id}")
     print(f"status: {result['status']}")
     print(f"ttfa_ms: {result['ttfa_ms']}")
     print(f"total_ms: {result['total_ms']}")

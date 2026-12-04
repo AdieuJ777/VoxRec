@@ -8,11 +8,13 @@ import sys
 import tempfile
 from pathlib import Path
 
+from dotenv import load_dotenv
 from pydub import AudioSegment
 from pydub.generators import Sine
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(BACKEND_ROOT / "src"))
+load_dotenv(BACKEND_ROOT / ".env")
 
 from config import Configuration
 from services.audio_synthesizer import PodcastSynthesisService
