@@ -2,7 +2,7 @@
 
 > 冻结日期：2026-12-03
 > 用途：v2.0 基线、Week 3 批量评测、Week 4 配置对比
-> 关联：`docs/eval-set-v1.md`、`docs/v2-四周计划.md`
+> 关联：`docs/eval-set-v1.md`、`docs/planning/v2-四周计划.md`
 
 ## 1. 原则
 

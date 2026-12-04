@@ -216,14 +216,14 @@ v2.0 在管线外增加 job 层：`job_id` + `output/jobs/{job_id}/` 落盘，�
 - 文档输入（URL/PDF）尚未实现，是否启动取决于评测数据（v2.2）；
 - 真实链路、延迟、成本和听感仍需在配置环境后验收。
 
-后续路线见 [`docs/v2-四周计划.md`](docs/v2-四周计划.md)：先跑基线和单句重生成 spike，再补章节化回听和指标面板，最后用固定评测集决定下一项能力。
+后续路线见 [`docs/planning/v2-四周计划.md`](docs/planning/v2-四周计划.md)：先跑基线和单句重生成 spike，再补章节化回听和指标面板，最后用固定评测集决定下一项能力。
 
 ---
 
 ## 文档
 
 - [v2.0 详细设计：可控生产](docs/v2.0-详细设计.md)
-- [v2.0 四周计划与评测方案](docs/v2-四周计划.md)
+- [v2.0 四周计划与评测方案](docs/planning/v2-四周计划.md)
 - [评测集 v1](docs/eval-set-v1.md)
 - [评测与成本方法](docs/eval-method.md)
 - [产品需求文档 PRD](docs/VoxRec_PRD.md)
