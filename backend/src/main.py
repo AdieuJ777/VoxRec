@@ -114,31 +114,6 @@ class ResumeController:
         return self._event.is_set()
 
 
-class PodcastScript(BaseModel):
-    """播客脚本内容模型。"""
-    script: str = Field(..., description="生成的播客脚本内容")
-
-
-class ResearchResponse(BaseModel):
-    """包含生成报告和结构化任务的 HTTP 响应。"""
-
-    report_markdown: str = Field(
-        ..., description="Markdown 格式的研究报告，包含各个部分"
-    )
-    todo_items: list[dict[str, Any]] = Field(
-        default_factory=list,
-        description="带有摘要和来源的结构化待办事项",
-    )
-    podcast_script: PodcastScript | None = Field(
-        default=None,
-        description="生成的播客脚本内容",
-    )
-    podcast_blueprint: dict[str, Any] | None = Field(
-        default=None,
-        description="生成的播客节目蓝图",
-    )
-
-
 class HealthCheckItem(BaseModel):
     """首页运行前健康检查条目。"""
 
@@ -397,54 +372,6 @@ def create_app() -> FastAPI:
 
         latest_file, url = max(candidates, key=lambda item: item[0].stat().st_mtime)
         return {"file": latest_file.name, "url": url}
-
-    @app.post("/research", response_model=ResearchResponse)
-    def run_research(payload: ResearchRequest) -> ResearchResponse:
-        """
-        触发同步研究任务。
-        
-        执行完整的研究流程，并在 HTTP 响应中一次性返回所有结果。
-        """
-        try:
-            config = _build_config(payload)
-            agent = DeepResearchAgent(config=config)
-            result = agent.run(payload.topic)
-        except ValueError as exc:  # Likely due to unsupported configuration
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        except Exception as exc:  # pragma: no cover - defensive guardrail
-            raise HTTPException(status_code=500, detail="Research failed") from exc
-
-        todo_payload = [
-            {
-                "id": item.id,
-                "title": item.title,
-                "intent": item.intent,
-                "query": item.query,
-                "status": item.status,
-                "summary": item.summary,
-                "sources_summary": item.sources_summary,
-                "note_id": item.note_id,
-                "note_path": item.note_path,
-            }
-            for item in result.todo_items
-        ]
-
-        # 确保 podcast_script 类型正确，Pydantic 模型需要 PodcastScript 实例
-        script_content = ""
-        if result.podcast_script:
-            if isinstance(result.podcast_script, (list, dict)):
-                script_content = json.dumps(result.podcast_script, ensure_ascii=False)
-            else:
-                script_content = str(result.podcast_script)
-        
-        podcast_resp = PodcastScript(script=script_content)
-
-        return ResearchResponse(
-            report_markdown=(result.report_markdown or result.running_summary or ""),
-            todo_items=todo_payload,
-            podcast_blueprint=result.podcast_blueprint,
-            podcast_script=podcast_resp,
-        )
 
     @app.post("/research/cancel")
     async def cancel_research() -> dict[str, str]:

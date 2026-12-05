@@ -51,7 +51,8 @@ Pipeline: Topic → PlannerAgent (TodoItem tasks) → ResearcherAgent (parallel 
 
 Key entry points:
 - `backend/src/main.py` — FastAPI app. Primary endpoint: `POST /research/stream` (SSE). Health: `GET /api/health`.
-- `backend/src/agent.py` — `DeepResearchAgent` orchestrator. Bridges sync generators to async SSE via `asyncio.Queue` + `ThreadPoolExecutor`.
+- `backend/src/agent.py` — `DeepResearchAgent` 编排器：初始化服务、取消/大纲状态、`run_stream` 阶段调度。
+- `backend/src/pipeline/` — 阶段实现：`research.py`（规划/并行检索/深度搜索）、`report.py`、`script.py`、`audio.py`、`notes.py`、`job_hooks.py`。SSE 事件契约见 `docs/planning/refactor-contract.md`。
 - `backend/src/agents/director.py` — `DirectorAgent` registry + dispatch for all agents.
 - `backend/src/jobs/` — job 层（v2.0）：`JobStore` 原子持久化、`JobRegistry` 按 job 取消、`JobService` 编辑 / 单句重生成 / 重新合成 / 续作。
 - `POST /research/jobs/{job_id}/...` — 编辑、重生成、续作、按 job 取消；旧 `/research/cancel` 与 `/research/outline/continue` 保留为最近 job 兼容别名。

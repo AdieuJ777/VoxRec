@@ -132,7 +132,6 @@ export type ResearchStreamEvent =
   | { type: "report_refine"; phase: "critique" | "result"; round?: number; max_rounds?: number; score?: number; verdict?: string; issue_count?: number; message?: string }
   | { type: "report_outline_review"; outline: ReportOutline; attempt: number; max_attempts: number; message?: string }
   | { type: "report_note"; note_id: string; title?: string; note_path?: string; content?: string }
-  | { type: "tool_call"; event_id?: number; agent?: string; tool?: string; parameters?: unknown; result?: string; task_id?: number; note_id?: string; note_path?: string }
   | { type: "podcast_blueprint"; blueprint?: unknown; section_count?: number }
   | { type: "final_report"; report: string; note_id?: string; note_path?: string }
   | { type: "podcast_script"; script?: unknown; turns?: number }

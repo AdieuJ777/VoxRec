@@ -11,7 +11,7 @@ from types import SimpleNamespace
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(BACKEND_ROOT / "src"))
 
-from services.llm import call_llm, call_llm_json
+from services.llm import EmptyLLMResponseError, call_llm, call_llm_json
 
 
 class FakeCompletions:
@@ -55,15 +55,19 @@ def main() -> None:
     assert text_client.chat.completions.calls == 2
 
     empty_client = FakeClient(["", ""])
-    empty_text = call_llm(
-        empty_client,
-        system_prompt="system",
-        user_prompt="user",
-        model="fake-model",
-        max_retries=1,
-        retry_base_delay=0.1,
-    )
-    assert empty_text == ""
+    try:
+        call_llm(
+            empty_client,
+            system_prompt="system",
+            user_prompt="user",
+            model="fake-model",
+            max_retries=1,
+            retry_base_delay=0.1,
+        )
+    except EmptyLLMResponseError:
+        pass
+    else:
+        raise AssertionError("重试耗尽后应抛出 EmptyLLMResponseError")
     assert empty_client.chat.completions.calls == 2
 
     json_client = FakeClient(["", '{"ok": true}'])

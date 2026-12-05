@@ -1,0 +1,110 @@
+# VoxRec 重构契约（D11 入口）
+
+> 用途：在拆分 `agent.py` 之前冻结对外行为，防止重构变成"顺手改产品"。
+> 原则：只搬代码、不搬语义。SSE 事件名、字段、顺序、job 产物路径保持不变。
+
+## 1. 不变量
+
+1. `POST /research/stream` 的 SSE 事件序列语义不变；新增/删除事件必须先改本文档。
+2. `JobService` 的公开方法签名与错误码不变。
+3. `backend/output/jobs/{job_id}/` 下的产物文件名不变。
+4. 取消、刷新恢复、单句编辑、单句重生成、重新合成、断点续作的行为不变。
+5. 提示词、模型选择、检索策略、TTS 参数不属于本次重构范围。
+
+## 2. 公共入口
+
+| 入口 | 位置 | 说明 |
+|---|---|---|
+| `DeepResearchAgent.run_stream(topic)` | `backend/src/agent.py` | 唯一生成入口，产出 SSE 事件 |
+| `DeepResearchAgent.cancel()` | 同上 | 置取消事件，唤醒大纲等待 |
+| `DeepResearchAgent.submit_report_outline_action(action)` | 同上 | `approve` / `regenerate` |
+| `JobService.*` | `backend/src/jobs/service.py` | 编辑、重生成、合成、续作 |
+| `POST /research/stream` | `backend/src/main.py` | 新建 job 并转发事件 |
+
+重构后 `agent.py` 只保留编排、取消/大纲状态和服务装配；阶段实现移入 `pipeline/`。
+
+## 3. SSE 事件清单
+
+以下为 `agent.py` 当前实际产出的事件（心跳与 `job_started` 由 `main.py` 注入，不在表内）。
+
+| type | 关键字段 | 产出阶段 |
+|---|---|---|
+| `status` | `message`, 可选 `task_id`/`step` | 初始化、检索提示 |
+| `log` | `message` | 全流程 |
+| `todo_list` | `tasks`, `step`, 可选 `is_refine`/`round` | 规划、补充检索 |
+| `task_status` | `task_id`, `status`, `title`, `intent`, `query`, 可选 `detail`/`summary`/`sources_summary`/`note_id`/`note_path`/`step` | 任务执行 |
+| `search_query` | `task_id`, `query`, `title`, `step` | 任务执行 |
+| `sources` | `task_id`, `latest_sources`, `raw_context`, `result_count`, `step`, `backend`, `note_id`, `note_path` | 任务执行 |
+| `task_summary_chunk` | `task_id`, `content`, `note_id`, `step` | 任务总结 |
+| `task_findings` | `task_id`, `title`, `findings`, `step` | 任务完成 |
+| `stage_change` | `stage`, `message` | 报告 / 脚本 / 音频 / 合成 |
+| `refine_round` | `round`, `max_rounds`, `message` | 深度搜索 |
+| `refine_saturation` | `round`, `reason`, `message` | 深度搜索 |
+| `report_outline_review` | `outline`, `attempt`, `max_attempts`, `message` | 报告大纲确认 |
+| `report_refine` | `round`, `max_rounds`, `phase`, `message`, 可选 `score`/`verdict`/`issue_count` | 报告精炼 |
+| `final_report` | `report`, `note_id`, `note_path` | 报告完成 |
+| `report_note` | `note_id`, `title`, `content`, 可选 `note_path` | 笔记落盘 |
+| `podcast_blueprint` | `blueprint`, `section_count` | 脚本阶段 |
+| `podcast_script` | `script`, `turns` | 脚本阶段 |
+| `audio_start` | `total`, `message` | 音频阶段 |
+| `audio_progress` | `current`, `total`, `role`, `preview`, `message` | 音频阶段 |
+| `audio_generated` | `files`, `count` | 音频阶段 |
+| `podcast_ready` | `file`, `job_id`, `url` | 合成阶段 |
+| `cancelled` | `message` | 任意阶段 |
+| `error` | `detail` | 任意阶段 |
+| `done` | 无 | 流程结束 |
+
+`tool_call` 仍在前端事件联合类型中，但后端已无 `ToolCallTracker.record()` 调用，属于待删除的死事件。
+
+## 4. Job 产物
+
+```
+output/jobs/{job_id}/
+├── job.json          # JobRecord
+├── plan.json         # 规划任务
+├── research.json     # 任务摘要与来源
+├── outline.json      # 可选报告大纲
+├── report.md
+├── blueprint.json    # 可选节目蓝图
+├── script.json       # ScriptTurnState[]
+├── audio/NNN_*.wav
+└── podcast.mp3
+```
+
+## 5. 本次重构删除清单
+
+| 目标 | 证据 | 处理 |
+|---|---|---|
+| `DeepResearchAgent.run()` | 仅被 `POST /research` 与 `scripts/test_agent_workflow.py` 使用 | 删除同步链路与脚本 |
+| `_refine_research()` | 仅被 `run()` 使用 | 删除 |
+| `_generate_report_via_agents()` | 仅被 `run()` 使用 | 删除 |
+| `ToolCallTracker` / `_drain_tool_events()` | `record()` 无调用方，drain 恒为空 | 删除，保留笔记落盘逻辑 |
+| `service/tool_events.py` | 同上 | 删除 |
+| `tool_call` 前端分支 | 后端不再产出 | 删除 |
+
+`_persist_final_report()` 与 `NoteManager` 保留；笔记 ID 解析改为本地正则，不再依赖 tracker。
+
+## 6. 验证顺序
+
+1. `uv run ruff check .`
+2. `uv run python scripts/verify_job_store.py`
+3. `uv run python scripts/verify_job_service.py`
+4. `uv run python scripts/verify_production_modes.py`
+5. `cd frontend && npm run build`
+6. 真实 quick 跑一次，对比 `events.jsonl` 的事件类型与 job 产物。
+
+## 7. D11 执行结果
+
+| 模块 | 内容 |
+|---|---|
+| `agent.py` | 231 行：初始化、取消/大纲 API、`run_stream`、记忆检索 |
+| `pipeline/research.py` | 规划、并行任务、迭代深度搜索、`_execute_task` |
+| `pipeline/report.py` | 大纲确认、报告生成与精炼 |
+| `pipeline/script.py` | 节目蓝图与脚本 |
+| `pipeline/audio.py` | TTS 与合成 |
+| `pipeline/notes.py` | 报告落盘笔记 |
+| `pipeline/job_hooks.py` | job 元信息与产物持久化 |
+
+已删除：同步 `run()`、`POST /research`、`_refine_research()`、`_generate_report_via_agents()`、`ToolCallTracker`、`services/tool_events.py`、前端 `tool_call` 分支。CI 已纳入 7 个离线守卫脚本。
+
+回归：2026-12-05 A1 quick 完成，SSE 事件类型集合与重构前一致，job 产物不变，数据见 `docs/measured.md`。

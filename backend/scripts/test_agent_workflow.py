@@ -1,14 +1,15 @@
+"""端到端冒烟测试：走 job + 流式入口跑完整工作流。"""
+
+# ruff: noqa: E402, I001
+
 import sys
 from pathlib import Path
 
-# Add src to sys.path
-# backend/scripts/test_agent_workflow.py -> backend/src
 project_root = Path(__file__).resolve().parent.parent
-sys.path.append(str(project_root / "src"))
+sys.path.insert(0, str(project_root / "src"))
 
 from dotenv import load_dotenv
 
-# Load env from backend/.env
 env_path = project_root / ".env"
 if env_path.exists():
     print(f"Loading environment from {env_path}")
@@ -17,19 +18,15 @@ else:
     print(f"Warning: .env file not found at {env_path}")
 
 import logging
-import shutil
 
-from agent import DeepResearchAgent
 from config import Configuration, SearchAPI
+from jobs.service import JobService
 
 
-def configure_logging():
-    # Set global level to INFO first
-    logging.basicConfig(level=logging.INFO, format='%(message)s')
-    
-    # Suppress verbose logs from specific loggers
-    loggers_to_silence = [
-        "services.tool_events", 
+def configure_logging() -> None:
+    """保留关键日志，压掉第三方与高频模块噪音。"""
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    for logger_name in [
         "services.planner",
         "services.search",
         "services.audio_generator",
@@ -37,84 +34,60 @@ def configure_logging():
         "services.script_generator",
         "httpx",
         "httpcore",
-        "urllib3"
-    ]
-    for logger_name in loggers_to_silence:
+        "urllib3",
+    ]:
         logging.getLogger(logger_name).setLevel(logging.WARNING)
 
-def main():
-    configure_logging()
-    print("Initializing DeepResearchAgent...")
-    # Initialize with default config (will load from env)
-    config = Configuration.from_env()
-    
-    # Override for testing speed
-    config.max_web_research_loops = 1
-    # Enable TTS for full workflow test
-    # config.tts_api_key = None 
-    # Use Tavily for search as DDG is flaky
-    config.search_api = SearchAPI.TAVILY
-    
-    print(f"Max Web Research Loops: {config.max_web_research_loops} (Overridden for testing)")
 
-    
-    # Print some config to verify
+def main() -> int:
+    configure_logging()
+    config = Configuration.from_env()
+    config.max_web_research_loops = 1
+    config.search_api = SearchAPI.TAVILY
+
     print("\nCurrent Configuration:")
     print(f"Model: {config.active_llm_model()}")
     print(f"Search API: {config.search_api}")
     print(f"TTS Enabled: {bool(config.tts_api_key)}")
     print(f"FFmpeg Path: {config.ffmpeg_path}")
-    
-    agent = DeepResearchAgent(config=config)
-    
-    # Clean up previous audio outputs
-    output_dir = Path(config.audio_output_dir)
-    if output_dir.exists():
-        print(f"Cleaning up output directory: {output_dir}")
-        shutil.rmtree(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    
+
     topic = "DeepSeek Technical Report"
-    print(f"Starting research on topic: {topic}")
-    
+    service = JobService()
+    job = service.create_job(topic, config)
+    agent = service.build_agent(config, job)
+    print(f"Starting research on topic: {topic} (job {job.job_id})")
+
+    report = ""
+    script_turns = 0
+    podcast_file: str | None = None
+    error: str | None = None
+
     try:
-        result = agent.run(topic)
-        
-        print("\n" + "="*50)
-        print("WORKFLOW COMPLETED SUCCESSFULLY")
-        print("="*50)
-        
-        # running_summary may be None; guard against calling len(None)
-        summary_len = len(result.running_summary) if result.running_summary else 0
-        print(f"Report Summary Length: {summary_len}")
-        
-        print("\n" + "="*20 + " REPORT CONTENT " + "="*20)
-        if result.running_summary:
-            print(result.running_summary)
-        else:
-            print("(No report generated)")
-        print("="*56 + "\n")
-        
-        if result.podcast_script:
-            print(f"Podcast Script Generated: Yes ({len(result.podcast_script)} dialogue items)")
-        else:
-            print("Podcast Script Generated: No")
-            
-        # Check output files
-        output_dir = Path(config.audio_output_dir)
-        if output_dir.exists():
-            print(f"\nAudio Output Directory: {output_dir}")
-            files = list(output_dir.glob("*"))
-            print(f"Files generated ({len(files)}):")
-            for f in files:
-                print(f" - {f.name}")
-        else:
-            print(f"\nAudio Output Directory not found: {output_dir}")
-            
-    except Exception as e:
-        print(f"\nERROR: Workflow failed with error: {e}")
-        import traceback
-        traceback.print_exc()
+        for event in agent.run_stream(topic):
+            event_type = event.get("type")
+            if event_type == "final_report":
+                report = str(event.get("report") or "")
+            elif event_type == "podcast_script":
+                script_turns = int(event.get("turns") or 0)
+            elif event_type == "podcast_ready":
+                podcast_file = event.get("file")
+            elif event_type == "error":
+                error = str(event.get("detail"))
+    except Exception as exc:  # noqa: BLE001 - 冒烟脚本需要打印完整失败原因
+        error = str(exc)
+
+    print("\n" + "=" * 50)
+    if error:
+        print(f"WORKFLOW FAILED: {error}")
+        return 1
+    print("WORKFLOW COMPLETED SUCCESSFULLY")
+    print("=" * 50)
+    print(f"Report Length: {len(report)}")
+    print(f"Podcast Script Turns: {script_turns}")
+    print(f"Podcast File: {podcast_file}")
+    print(f"Job Directory: {service.store.job_dir(job.job_id)}")
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

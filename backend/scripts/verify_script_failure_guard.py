@@ -50,6 +50,8 @@ def main() -> None:
     agent.director = FakeDirector()
     agent.audio_generator = AudioGuard()
     agent.podcast_synthesizer = AudioGuard()
+    agent.job_store = None
+    agent.job_id = None
     agent._cancel_event = Event()
 
     state = SummaryState(research_topic="测试主题")

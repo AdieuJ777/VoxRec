@@ -13,6 +13,7 @@ sys.path.append(str(BACKEND_ROOT / "src"))
 
 from agent import DeepResearchAgent
 from config import Configuration
+from errors import ReportError
 from models import SummaryState
 
 
@@ -47,10 +48,10 @@ def main() -> None:
     state = SummaryState(research_topic="测试主题")
     try:
         agent._generate_report_via_agents_stream(state)
-    except RuntimeError as exc:
+    except ReportError as exc:
         assert "报告生成失败" in str(exc)
     else:
-        raise AssertionError("空报告应触发 RuntimeError")
+        raise AssertionError("空报告应触发 ReportError")
 
     assert state.structured_report is None
     assert len(agent.director.calls) == 1

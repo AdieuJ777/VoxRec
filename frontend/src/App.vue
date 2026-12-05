@@ -478,10 +478,6 @@ function handleStreamEvent(event: ResearchStreamEvent) {
     }
   }
 
-  if (event.type === "tool_call") {
-    addLog(`🔧 [TOOL] ${event.tool || "unknown"} - ${event.agent || "Agent"}`);
-  }
-
   if (event.type === "todo_list") {
     const tasks = event.tasks || [];
     taskProgress.total = tasks.length;

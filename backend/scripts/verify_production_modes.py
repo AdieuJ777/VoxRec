@@ -150,7 +150,6 @@ def _assert_approve_flow() -> None:
     assert review["attempt"] == 1
     assert agent.submit_report_outline_action("approve") is True
     assert next(stream)["type"] == "log"
-    assert next(stream)["type"] == "log"
     try:
         next(stream)
     except StopIteration as exc:
@@ -172,13 +171,11 @@ def _assert_regenerate_flow() -> None:
     assert agent.submit_report_outline_action("regenerate") is True
     assert next(stream)["type"] == "log"
     assert next(stream)["type"] == "log"
-    assert next(stream)["type"] == "log"
     second_review = next(stream)
     assert second_review["type"] == "report_outline_review"
     assert second_review["attempt"] == 2
     assert second_review["outline"]["title"] == "大纲 2"
     assert agent.submit_report_outline_action("approve") is True
-    assert next(stream)["type"] == "log"
     assert next(stream)["type"] == "log"
     try:
         next(stream)
