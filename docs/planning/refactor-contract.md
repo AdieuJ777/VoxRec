@@ -108,3 +108,13 @@ output/jobs/{job_id}/
 已删除：同步 `run()`、`POST /research`、`_refine_research()`、`_generate_report_via_agents()`、`ToolCallTracker`、`services/tool_events.py`、前端 `tool_call` 分支。CI 已纳入 7 个离线守卫脚本。
 
 回归：2026-12-05 A1 quick 完成，SSE 事件类型集合与重构前一致，job 产物不变，数据见 `docs/measured.md`。
+
+### D12 研究阶段验收
+
+- `pipeline/research.py` 负责：规划、并行任务、单任务搜索/总结、迭代深度搜索、关键发现提取。
+- `scripts/verify_research_phase.py` 用 FakeDirector 离线锁定：
+  - `todo_list / search_query / sources / task_summary_chunk / task_status / task_findings` 的数量与顺序语义；
+  - `SummaryState` 的摘要、来源、循环计数写入；
+  - `refine_round → refine_saturation` 终止路径；
+  - `_extract_key_findings` 的 3 条上限。
+- 该脚本已加入 CI；研究阶段的事件字段变更必须先改本文档并同步测试。
