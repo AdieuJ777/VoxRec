@@ -35,6 +35,7 @@ jobs:
           uv run python scripts/verify_style_and_tts_controls.py
           uv run python scripts/verify_production_modes.py
           uv run python scripts/verify_research_phase.py
+          uv run python scripts/verify_report_phase.py
 
   frontend:
     runs-on: ubuntu-latest

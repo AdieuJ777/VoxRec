@@ -118,3 +118,12 @@ output/jobs/{job_id}/
   - `refine_round → refine_saturation` 终止路径；
   - `_extract_key_findings` 的 3 条上限。
 - 该脚本已加入 CI；研究阶段的事件字段变更必须先改本文档并同步测试。
+
+### D13 报告阶段验收
+
+- `pipeline/report.py` 负责：大纲确认、初稿生成、Critic 评估、按意见修改、最终报告事件。
+- `scripts/verify_report_phase.py` 覆盖三条路径：
+  - 首轮 `needs_revision` → `revise` → 次轮 `pass`，最终报告取修改稿；
+  - 首轮 `pass` 时不调用 `revise`；
+  - 空报告直接抛 `ReportError`，不进入精炼。
+- 断言包括 `stage_change/report_refine/final_report` 事件、`state.structured_report` 写入和 Director 调用顺序。
