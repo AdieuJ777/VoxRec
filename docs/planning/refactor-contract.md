@@ -133,3 +133,19 @@ output/jobs/{job_id}/
 - `pipeline/script.py`：蓝图可选、脚本轮次数返回、空脚本/失败抛 `ScriptError`。
 - `pipeline/audio.py`：逐句进度事件、`audio_generated` 计数、`podcast_ready`，以及合成失败时只产出 `error` 事件。
 - `scripts/verify_script_audio_phase.py` 覆盖：有/无蓝图两条脚本路径、两种脚本失败、音频成功与合成失败。事件名与字段以本文档第 3 节为准。
+
+### D15 同步链路与死代码收口
+
+D15 的代码项已在 D11 重构提交 `e6e4f1b` 完成，本轮只做验收：
+
+| 项 | 证据 |
+|---|---|
+| 同步 `run()` 与 `POST /research` 删除 | `main.py` 仅保留 `/research/stream` 与 job 路由 |
+| `ToolCallTracker` / `_drain_tool_events` 删除 | 全仓库引用数为 0，`services/tool_events.py` 已删 |
+| 前端只走 stream | `frontend/src/services/api.ts` 仅调用 `/research/stream` 与 job 接口 |
+| quick 回归 | job `20261205_092021_ac0c`：TTFA 75.8s、总耗时 148.7s、4/4 任务、14 句 |
+| 回归后运行时代码未变 | `git diff e6e4f1b..HEAD -- backend/src frontend/src` 为空 |
+
+因此 D15 不再重复消耗真实 API 跑第二轮；D12–D14 只增加了测试和文档。
+
+新增 `scripts/verify_refactor_cleanup.py` 固化上述结论：同步端点、`ToolCallTracker`、`tool_events.py`、前端裸 `/research` 任一回归都会让 CI 失败；同时守卫 `agent.py < 600` 行和 `pipeline/` 六个模块存在。

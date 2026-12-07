@@ -37,6 +37,7 @@ jobs:
           uv run python scripts/verify_research_phase.py
           uv run python scripts/verify_report_phase.py
           uv run python scripts/verify_script_audio_phase.py
+          uv run python scripts/verify_refactor_cleanup.py
 
   frontend:
     runs-on: ubuntu-latest
