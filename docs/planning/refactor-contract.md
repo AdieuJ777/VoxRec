@@ -127,3 +127,9 @@ output/jobs/{job_id}/
   - 首轮 `pass` 时不调用 `revise`；
   - 空报告直接抛 `ReportError`，不进入精炼。
 - 断言包括 `stage_change/report_refine/final_report` 事件、`state.structured_report` 写入和 Director 调用顺序。
+
+### D14 脚本与音频阶段验收
+
+- `pipeline/script.py`：蓝图可选、脚本轮次数返回、空脚本/失败抛 `ScriptError`。
+- `pipeline/audio.py`：逐句进度事件、`audio_generated` 计数、`podcast_ready`，以及合成失败时只产出 `error` 事件。
+- `scripts/verify_script_audio_phase.py` 覆盖：有/无蓝图两条脚本路径、两种脚本失败、音频成功与合成失败。事件名与字段以本文档第 3 节为准。
