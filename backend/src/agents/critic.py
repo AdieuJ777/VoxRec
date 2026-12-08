@@ -32,7 +32,7 @@ class CriticAgent(BaseAgent):
         if not report:
             return AgentResult(success=False, data={"error": "No report to critique"})
 
-        critique = self._service._critique_report(report)
+        critique = self._service.critique_report(report)
 
         if not critique:
             return AgentResult(success=False, data={"error": "Critique failed"})

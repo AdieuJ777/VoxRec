@@ -149,3 +149,14 @@ D15 的代码项已在 D11 重构提交 `e6e4f1b` 完成，本轮只做验收：
 因此 D15 不再重复消耗真实 API 跑第二轮；D12–D14 只增加了测试和文档。
 
 新增 `scripts/verify_refactor_cleanup.py` 固化上述结论：同步端点、`ToolCallTracker`、`tool_events.py`、前端裸 `/research` 任一回归都会让 CI 失败；同时守卫 `agent.py < 600` 行和 `pipeline/` 六个模块存在。
+
+### D16 Agent/Service 边界
+
+`ReportingService` 的审稿与修改能力改为公开接口，Agent 不再碰私有方法：
+
+| 旧 | 新 |
+|---|---|
+| `ReportingService._critique_report` | `ReportingService.critique_report` |
+| `ReportingService._refine_report` | `ReportingService.refine_report` |
+
+`CriticAgent` / `WriterAgent` 只负责把 Director 上下文映射到这两个公开能力。`scripts/verify_agent_service_seam.py` 同时做三件事：断言旧私有方法已移除、扫描 Agent 源码不得再出现私有调用、用 Fake Service 跑通两个适配器。该脚本已加入 CI。

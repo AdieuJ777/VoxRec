@@ -67,7 +67,7 @@ class WriterAgent(BaseAgent):
     def _revise_report(self, context: dict[str, Any]) -> AgentResult:
         report: str = context["report"]
         critique: dict = context["critique"]
-        revised = self._reporter._refine_report(report, critique)
+        revised = self._reporter.refine_report(report, critique)
         is_failure = is_report_generation_failure(revised)
         return AgentResult(
             success=bool(revised) and not is_failure,

@@ -376,7 +376,7 @@ class ReportingService:
         current_report = draft
         for round_num in range(self._config.max_report_refine_rounds):
             # 2a: Critic 评估
-            critique = self._critique_report(current_report)
+            critique = self.critique_report(current_report)
             if not critique:
                 logger.warning("Report critique returned no result, stopping refinement")
                 break
@@ -392,7 +392,7 @@ class ReportingService:
                 break
 
             # 2b: Writer 修改
-            revised = self._refine_report(current_report, critique)
+            revised = self.refine_report(current_report, critique)
             if revised and not is_report_generation_failure(revised):
                 current_report = revised
             else:
@@ -433,7 +433,7 @@ class ReportingService:
                 "message": f"正在评估报告质量（第 {round_num + 1} 轮）...",
             })
 
-            critique = self._critique_report(current_report)
+            critique = self.critique_report(current_report)
             if not critique:
                 events.append({"type": "log", "message": "报告评估返回空结果，停止精炼"})
                 break
@@ -462,7 +462,7 @@ class ReportingService:
                 "message": f"根据审稿意见修改报告（{len(issues)} 个问题）...",
             })
 
-            revised = self._refine_report(current_report, critique)
+            revised = self.refine_report(current_report, critique)
             if revised and not is_report_generation_failure(revised):
                 current_report = revised
                 events.append({
@@ -475,7 +475,7 @@ class ReportingService:
 
         return current_report, events
 
-    def _critique_report(self, report: str) -> dict[str, Any] | None:
+    def critique_report(self, report: str) -> dict[str, Any] | None:
         """使用 Critic Agent 评估报告质量。"""
         prompt = (
             f"请评估以下研究报告的质量：\n\n"
@@ -499,7 +499,7 @@ class ReportingService:
             return result
         return None
 
-    def _refine_report(self, report: str, critique: dict[str, Any]) -> str:
+    def refine_report(self, report: str, critique: dict[str, Any]) -> str:
         """根据审稿意见修改报告。"""
         if is_report_generation_failure(report):
             logger.error("Refusing to refine invalid report placeholder.")
