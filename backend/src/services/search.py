@@ -154,9 +154,11 @@ def dispatch_search(
         elif search_api == "serpapi":
             results = _serpapi_search(query, config)
             backend_label = "serpapi"
-        else:  # hybrid
+        elif search_api == "hybrid":
             results = _hybrid_search(query, config)
             backend_label = "hybrid"
+        else:
+            raise SearchError(f"不支持的搜索后端: {search_api}")
     except Exception as exc:
         logger.exception("Search backend %s failed: %s", search_api, exc)
         raise SearchError(f"搜索后端 {search_api} 调用失败: {exc}") from exc

@@ -160,3 +160,15 @@ D15 的代码项已在 D11 重构提交 `e6e4f1b` 完成，本轮只做验收：
 | `ReportingService._refine_report` | `ReportingService.refine_report` |
 
 `CriticAgent` / `WriterAgent` 只负责把 Director 上下文映射到这两个公开能力。`scripts/verify_agent_service_seam.py` 同时做三件事：断言旧私有方法已移除、扫描 Agent 源码不得再出现私有调用、用 Fake Service 跑通两个适配器。该脚本已加入 CI。
+
+### D17 死代码与依赖清理
+
+| 项 | 证据 | 处理 |
+|---|---|---|
+| `SearchAPI.DDG` | 无任何搜索实现，设置 `ddg` 会静默落到 hybrid | 删除枚举值；`dispatch_search` 改为显式 `hybrid` 分支，未知值抛 `SearchError` |
+| `ddgs` 依赖 | 全仓库无 import | 从 `pyproject.toml`、`requirements.txt`、`uv.lock` 删除 |
+| `huggingface-hub` 依赖 | 全仓库无 import | 同上 |
+| `services/notes.py` | 只被 summarizer 拼进提示词，`[TOOL_CALL:note:...]` 已无执行方 | 删除模块，summarizer 不再要求模型同步笔记 |
+
+任务笔记链路已无实际写入方；最终报告仍由 `NoteManager` 写入 `output/notes`（`pipeline/notes.py` 保留）。
+`verify_refactor_cleanup.py` 新增上述静态断言，任一回归都会让 CI 失败。

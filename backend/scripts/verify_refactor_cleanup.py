@@ -40,6 +40,17 @@ def main() -> None:
     for module in ("research", "report", "script", "audio", "notes", "job_hooks"):
         assert (SRC / "pipeline" / f"{module}.py").exists(), f"缺少 pipeline/{module}.py"
 
+    config_py = _read(SRC / "config.py")
+    assert "DDG" not in config_py, "SearchAPI.DDG 已删除"
+    assert not (SRC / "services" / "notes.py").exists(), "services/notes.py 已删除"
+    summarizer_py = _read(SRC / "services" / "summarizer.py")
+    assert "build_note_guidance" not in summarizer_py, "笔记工具指引已移除"
+
+    for manifest in ("pyproject.toml", "requirements.txt"):
+        text = _read(BACKEND_ROOT / manifest)
+        assert "ddgs" not in text, f"{manifest} 不得再声明 ddgs"
+        assert "huggingface" not in text, f"{manifest} 不得再声明 huggingface-hub"
+
     sys.stdout.write(f"✅ 重构收口守卫通过（agent.py {agent_lines} 行）\n")
 
 

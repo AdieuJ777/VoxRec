@@ -15,15 +15,13 @@ _PRO_LLM_MODEL = "deepseek-v4-pro"
 class SearchAPI(Enum):
     """搜索 API 提供商的枚举。
 
-    兼容旧测试和示例：
+    仅保留实际接入的后端：
     - TAVILY: 使用 Tavily 搜索后端
     - SERPAPI: 使用 SerpApi
-    - DDG: DuckDuckGo (内置 ddgs)
     - HYBRID: 混合策略（Tavily + SerpApi），为默认值
     """
     TAVILY = "tavily"
     SERPAPI = "serpapi"
-    DDG = "ddg"
     HYBRID = "hybrid"
 
 
