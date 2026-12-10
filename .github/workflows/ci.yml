@@ -25,6 +25,10 @@ jobs:
         run: uv run python scripts/verify_job_store.py
       - name: Verify job service
         run: uv run python scripts/verify_job_service.py
+      - name: Verify job error codes
+        run: uv run python scripts/verify_job_errors.py
+      - name: Verify SSE sequence
+        run: uv run python scripts/verify_sse_sequence.py
       - name: Verify offline guards
         run: |
           uv run python scripts/verify_llm_empty_retry.py

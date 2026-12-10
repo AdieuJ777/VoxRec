@@ -172,3 +172,14 @@ D15 的代码项已在 D11 重构提交 `e6e4f1b` 完成，本轮只做验收：
 
 任务笔记链路已无实际写入方；最终报告仍由 `NoteManager` 写入 `output/notes`（`pipeline/notes.py` 保留）。
 `verify_refactor_cleanup.py` 新增上述静态断言，任一回归都会让 CI 失败。
+
+### D18 边界测试
+
+新增两个离线测试并纳入 CI：
+
+| 脚本 | 覆盖 |
+|---|---|
+| `verify_job_errors.py` | `JOB_NOT_FOUND / JOB_BUSY / JOB_STATE_INVALID / TURN_INDEX_OUT_OF_RANGE / TURN_CONTENT_EMPTY / TTS_FAILED / SYNTHESIS_FAILED` 的异常类型、`code`、`http_status`；覆盖缺 job、缺脚本、空/超长内容、未知字段、TTS 失败、缺音频合成、运行中占用 |
+| `verify_sse_sequence.py` | `status → research → refine → report → script → audio → done` 顺序；脚本 0 轮时跳过音频；研究后取消只发 `cancelled`；报告异常只发 `error` 并终止 |
+
+job store / service 的既有用例仍由 `verify_job_store.py`、`verify_job_service.py` 覆盖，四个 job 相关脚本都在 CI 中。
