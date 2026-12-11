@@ -183,3 +183,16 @@ D15 的代码项已在 D11 重构提交 `e6e4f1b` 完成，本轮只做验收：
 | `verify_sse_sequence.py` | `status → research → refine → report → script → audio → done` 顺序；脚本 0 轮时跳过音频；研究后取消只发 `cancelled`；报告异常只发 `error` 并终止 |
 
 job store / service 的既有用例仍由 `verify_job_store.py`、`verify_job_service.py` 覆盖，四个 job 相关脚本都在 CI 中。
+
+### D19 重构回归
+
+2026-12-11 用当前 HEAD 跑 A1 quick（job `20261211_100641_0810`），再用 `scripts/run_regression.py` 复制 job 做编辑与续作：
+
+| 场景 | D19 | 重构前 |
+|---|---|---|
+| quick 总耗时 / TTFA | 178.4s / 76.4s | 185.1s / 85.4s |
+| 单句编辑 + 重生成 | 10.3s | 10.3s |
+| 音频续作 | 10.2s | 11.5s |
+| 合成续作 | 2.5s | 2.9s |
+
+编辑只改变目标 `005_Guest.wav`，成片变化 −1600ms 与新旧句时长差一致；续作事件与产物均正常。详细数据见 `docs/measured.md` 第 4 节。`scripts/run_regression.py` 保留为可复跑的回归工具，不进入 CI（需要真实 API）。
