@@ -493,24 +493,5 @@ class LLMClient:
             **kwargs,
         )
 
-    # ── Legacy 别名（向后兼容，待调用方迁移完成后删除） ──────────────
-
-    def chat(
-        self,
-        system_prompt: str,
-        user_prompt: str,
-        *,
-        json_schema: dict[str, Any] | None = None,
-        stream: bool = False,
-        **kwargs: Any,
-    ) -> str | dict[str, Any] | list | Generator[str, None, None]:
-        """已废弃：统一入口。请改用 chat_text / chat_json / stream_text。"""
-        if json_schema is not None:
-            return self.chat_json(system_prompt, user_prompt, json_schema, **kwargs)
-        if stream:
-            return self.stream_text(system_prompt, user_prompt, **kwargs)
-        return self.chat_text(system_prompt, user_prompt, **kwargs)
-
-
 if TYPE_CHECKING:
     from config import Configuration

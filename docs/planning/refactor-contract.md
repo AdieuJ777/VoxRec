@@ -196,3 +196,10 @@ job store / service 的既有用例仍由 `verify_job_store.py`、`verify_job_se
 | 合成续作 | 2.5s | 2.9s |
 
 编辑只改变目标 `005_Guest.wav`，成片变化 −1600ms 与新旧句时长差一致；续作事件与产物均正常。详细数据见 `docs/measured.md` 第 4 节。`scripts/run_regression.py` 保留为可复跑的回归工具，不进入 CI（需要真实 API）。
+
+### D20 收尾审查
+
+- 删除无调用方的 `LLMClient.chat()` 旧别名与 `SummaryStateOutput` 模型（同步 `run()` 删除后的残留）。
+- README 增加“代码分层”，明确 `pipeline / agent / agents / services / jobs` 五层职责。
+- `docs/v2.0-详细设计.md` §10 的模块签名与真实代码对齐：`create(topic, config_snapshot, source)`、`resolve_artifact`、`resume_stream`、pipeline mixins；删除未实现的 `jobs_output_dir`、`stream_audio_only`、`SummaryState.job_id` 等描述。
+- 全量 17 个离线脚本在收尾后仍全部通过。

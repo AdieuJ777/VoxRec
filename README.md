@@ -209,6 +209,14 @@ uv run python scripts/run_baseline.py --topic-id A2 --mode deep
 
 v2.0 在管线外增加 job 层：`job_id` + `output/jobs/{job_id}/` 落盘，负责编辑、单句重生成、重新合成和续作。生成管线本身不改。
 
+**代码分层**
+
+- `backend/src/pipeline/`：阶段实现，按 research / report / script / audio / notes / job_hooks 拆分
+- `backend/src/agent.py`：编排层，只负责服务装配、取消/大纲状态和 `run_stream` 阶段调度
+- `backend/src/agents/`：Director + 角色适配（Planner / Researcher / Writer / Critic）
+- `backend/src/services/`：可复用能力（检索、报告、脚本、TTS、合成、LLM）
+- `backend/src/jobs/`：job 身份、产物持久化、编辑、单句重生成、重新合成与续作
+
 **技术栈**
 
 - 后端：Python 3.10+、FastAPI、Pydantic、OpenAI SDK

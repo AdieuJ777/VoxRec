@@ -38,18 +38,3 @@ class SummaryState:
     report_note_path: str | None = field(default=None)  # 报告笔记路径
     podcast_blueprint: dict | None = field(default=None)  # 播客节目蓝图
     podcast_script: list | None = field(default=None)  # 播客脚本（JSON 字符串）
-
-
-@dataclass(kw_only=True)
-class SummaryStateOutput:
-    """深度研究工作流的输出状态模型。
-    
-    用于返回研究摘要、报告、待办任务和播客脚本。
-    """
-
-    running_summary: str | None = field(default=None)  # 向后兼容的摘要文本
-    report_markdown: str | None = field(default=None)
-    todo_items: list[TodoItem] = field(default_factory=list)
-    podcast_blueprint: dict | None = field(default=None)
-    podcast_script: list | None = field(default=None)
-
