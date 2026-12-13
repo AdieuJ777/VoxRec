@@ -115,13 +115,34 @@ VoxRec 的早期版本以 **DeepCast** 为名，曾作为毕业设计项目合�
 
 ## 快速开始
 
-### 环境要求
+### 推荐：Docker
 
-- Python 3.10+
-- Node.js 18+
-- FFmpeg（Windows 需在 `.env` 中配置 `FFMPEG_PATH` 绝对路径）
+使用者只需要 Docker Desktop 和自己的 API Key，不需要安装 Python、Node 或 FFmpeg。
 
-### 启动
+```bash
+git clone https://github.com/AdieuJ777/VoxRec.git
+cd VoxRec
+cp backend/env.example backend/.env    # 填 LLM / TTS / Search Key
+docker compose up --build -d
+docker compose ps                     # backend / frontend 均为 healthy
+```
+
+打开 http://localhost:5174。前端通过 nginx 同源代理 `/research`、`/api`、`/output`，SSE 不缓冲；生成的 job 与音频在宿主机 `backend/output/`。
+
+镜像自带静态 FFmpeg / ffprobe，构建期会下载约 40MB。受限网络可把基础镜像指向镜像站：
+
+```bash
+PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.11-slim \
+NODE_IMAGE=docker.m.daocloud.io/library/node:20-alpine \
+NGINX_IMAGE=docker.m.daocloud.io/library/nginx:1.27-alpine \
+docker compose up --build -d
+```
+
+`backend/.env` 含私密 Key，不要提交，也不要直接转发给别人。
+
+### 源码运行
+
+环境要求：Python 3.10+、Node.js 18+、FFmpeg（Windows 需在 `.env` 配置 `FFMPEG_PATH` 绝对路径）。
 
 ```bash
 # 后端
@@ -138,38 +159,32 @@ npm run dev                # http://localhost:5174
 
 启动后可访问 `GET /api/health` 查看前置检查：LLM/TTS/Search Key、FFmpeg、音频输出目录。前端会据此阻止明显缺配置的任务启动。
 
-### Docker 启动（可选）
+### 第一次使用
 
-```bash
-cp backend/env.example backend/.env    # 填入 Key；FFMPEG_PATH 由 compose 覆盖
-docker compose up --build
-# 前端 http://localhost:5174，后端 http://localhost:8000
-```
+1. 输入一个具体主题，先选 `quick`，约 3 分钟跑通全链路；
+2. 完成后先听 30 秒，再打开 Markdown 报告对照来源；
+3. 进入“编辑台词”，改一句，点“重生成这一句”，试听整期；
+4. 刷新页面，从首页“上次制作”继续，验证 job 落盘；
+5. 再试 `deep` 看质量；它约 8–10 分钟，现场演示建议用 `quick`。
 
-镜像自带静态 FFmpeg / ffprobe，宿主机无需安装；`backend/output` 挂载到宿主机；前端通过 nginx 同源代理 `/research`、`/api`、`/output`，SSE 不缓冲。构建期会下载约 40MB 的静态 FFmpeg。
+介绍给别人时，按“输入主题 → 单句编辑 → 刷新恢复 → 打开报告”的顺序演示，比先讲架构更直观。
 
-受限网络可把基础镜像指向镜像站：
+### 出问题先看这里
 
-```bash
-PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.11-slim \
-NODE_IMAGE=docker.m.daocloud.io/library/node:20-alpine \
-NGINX_IMAGE=docker.m.daocloud.io/library/nginx:1.27-alpine \
-docker compose up --build
-```
+| 现象 | 先检查 |
+|---|---|
+| 页面打不开 | `docker compose ps` 是否两个容器都 healthy |
+| 能打开但生成失败 | `docker compose logs backend`，多半是 Key 未配置或填错 |
+| 构建拉不到镜像 | 使用上面的镜像站参数 |
+| 5174 / 8000 端口冲突 | 修改 `docker-compose.yml` 的 `ports` |
+| 音频合成失败 | `docker compose exec backend ffmpeg -version` |
 
 ### 关键环境变量
 
 - `LLM_API_KEY` / `LLM_BASE_URL`：大语言模型 API
 - `TTS_API_KEY` / `TTS_BASE_URL`：MiMo 语音合成 API
 - `TAVILY_API_KEY` / `SERPAPI_API_KEY`：搜索 API（至少一项，hybrid 建议都配）
-- `FFMPEG_PATH`：FFmpeg 可执行文件路径
-
-### 一次完整体验
-
-1. 输入一个主题，等待研究、报告、脚本和音频完成；
-2. 在制作页进入"编辑台词"，改一句，点"重生成这一句"，试听整期；
-3. 中途取消制作，刷新页面，从首页"上次制作"继续；
-4. 打开播放器，对照 Markdown 报告收听。
+- `FFMPEG_PATH`：FFmpeg 可执行文件路径（Docker 下由 compose 覆盖）
 
 ---
 
