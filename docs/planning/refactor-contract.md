@@ -228,3 +228,13 @@ ffprobe -version            7.0.2-static
 ```
 
 验证后已执行 `docker compose down`，镜像保留。
+
+### D22 文档收口
+
+- README：删除“生成管线本身不改”的过时表述，改为“行为与 SSE 事件不变，内部已拆入 `pipeline/`”；更新当前边界与文档索引。
+- PRD：v2.0 状态改为“已完成并实测”，补充 Docker 能力。
+- 决策记录：新增“为什么 Docker 镜像自带 FFmpeg”；更新当前状态，纳入重构、17 个守卫、Docker 实测与待补项。
+- 详细设计：状态改为已验收；删除未实现的 `stream_audio_only`、`JOBS_OUTPUT_DIR`、`SummaryState.job_id` 描述；补充 D11–D20 拆分说明。
+- 评测方法：标注已用于基线与回归；measured 修正“尚未重跑基线”的旧声明，待补项按现状重写。
+- 四周计划：标记为历史计划，进度表更新到 2026-12-13。
+- 本地 Markdown 链接检查：无坏链。

@@ -226,7 +226,7 @@ uv run python scripts/run_baseline.py --topic-id A2 --mode deep
   → PodcastSynthesisService：FFmpeg 拼接 → podcast.mp3
 ```
 
-v2.0 在管线外增加 job 层：`job_id` + `output/jobs/{job_id}/` 落盘，负责编辑、单句重生成、重新合成和续作。生成管线本身不改。
+v2.0 在管线外增加 job 层：`job_id` + `output/jobs/{job_id}/` 落盘，负责编辑、单句重生成、重新合成和续作。生成行为与 SSE 事件保持不变；内部已拆分为 `pipeline/` 阶段模块，`agent.py` 只保留编排。
 
 **代码分层**
 
@@ -255,9 +255,9 @@ v2.0 在管线外增加 job 层：`job_id` + `output/jobs/{job_id}/` 落盘，�
 - 编辑只支持修改现有句子，不支持增删、排序和音频历史版本；
 - 章节化回听、报告与音频互链尚未实现（v2.1）；
 - 文档输入（URL/PDF）尚未实现，是否启动取决于评测数据（v2.2）；
-- 真实链路已跑通 quick / deep、单句重生成和续作；听感评分、成本估算和稳定性复测仍待补。
+- 真实链路已跑通 quick / deep、单句重生成、两种续作和 Docker 部署；听感评分、成本估算、稳定性复测和 3–5 人听测仍待补。
 
-后续路线见 [`docs/planning/v2-四周计划.md`](docs/planning/v2-四周计划.md)：先跑基线和单句重生成 spike，再补章节化回听和指标面板，最后用固定评测集决定下一项能力。
+已完成基线与单句重生成验证；下一阶段做什么由固定评测集的数据决定，判断记录见 [`docs/决策记录.md`](docs/决策记录.md)。四周计划保留为历史文档。
 
 ---
 
@@ -265,7 +265,8 @@ v2.0 在管线外增加 job 层：`job_id` + `output/jobs/{job_id}/` 落盘，�
 
 - [v2.0 详细设计：可控生产](docs/v2.0-详细设计.md)
 - [首轮实测记录](docs/measured.md)
-- [v2.0 四周计划与评测方案](docs/planning/v2-四周计划.md)
+- [v2.0 四周计划与评测方案](docs/planning/v2-四周计划.md)（历史计划）
+- [重构契约与回归记录](docs/planning/refactor-contract.md)
 - [评测集 v1](docs/eval-set-v1.md)
 - [评测与成本方法](docs/eval-method.md)
 - [产品需求文档 PRD](docs/VoxRec_PRD.md)

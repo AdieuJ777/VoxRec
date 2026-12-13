@@ -1,8 +1,8 @@
 # VoxRec 评测与成本方法 v1（已冻结）
 
 > 冻结日期：2026-12-03
-> 用途：v2.0 基线、Week 3 批量评测、Week 4 配置对比
-> 关联：`docs/eval-set-v1.md`、`docs/planning/v2-四周计划.md`
+> 用途：已用于 v2.0 quick / deep 基线与重构回归；后续用于配置对比
+> 关联：`docs/eval-set-v1.md`、`docs/measured.md`、`docs/planning/v2-四周计划.md`（历史计划）
 
 ## 1. 原则
 
