@@ -238,3 +238,11 @@ ffprobe -version            7.0.2-static
 - 评测方法：标注已用于基线与回归；measured 修正“尚未重跑基线”的旧声明，待补项按现状重写。
 - 四周计划：标记为历史计划，进度表更新到 2026-12-13。
 - 本地 Markdown 链接检查：无坏链。
+
+### D23 GitHub 包装
+
+- 仓库描述：`AI 播客工作台：输入主题，完成深度研究、双人对谈脚本、可编辑配音与断点续作`。
+- topics（15 个）：`ai-podcast`、`podcast-generation`、`deep-research`、`multi-agent`、`text-to-speech`、`ai-agents`、`fastapi`、`vue3`、`typescript`、`sse`、`ffmpeg`、`llm`、`deepseek`、`tts`、`python`。
+- 新增 `CHANGELOG.md` 与 `docs/release-notes-v2.0.md`；已创建 **v2.0 draft release**（未发布，正式打 tag 留到 D29）。
+- README 增加 CI / License 徽章与更新日志入口。
+- LICENSE 检查：根目录 MIT、`backend/pyproject.toml` MIT、`frontend/package.json` 补 `MIT`，README 许可证章节一致，无冲突声明。

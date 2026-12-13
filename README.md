@@ -1,5 +1,8 @@
 # VoxRec
 
+[![CI](https://github.com/AdieuJ777/VoxRec/actions/workflows/ci.yml/badge.svg)](https://github.com/AdieuJ777/VoxRec/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 > 把深度研究，做成一期你可以改到满意的播客。
 
 VoxRec 是一个本地运行的 AI 播客工作台。输入一个主题，它会自动完成深度研究、撰写报告、策划节目、生成双人对谈脚本、逐句配音并合成 MP3。生成结束后，你不必接受"一次成型"的结果——可以逐句改台词，只重生成那一句；任务中断或刷新页面，也能从最近一次 job 继续。
@@ -267,6 +270,7 @@ v2.0 在管线外增加 job 层：`job_id` + `output/jobs/{job_id}/` 落盘，�
 - [首轮实测记录](docs/measured.md)
 - [v2.0 四周计划与评测方案](docs/planning/v2-四周计划.md)（历史计划）
 - [重构契约与回归记录](docs/planning/refactor-contract.md)
+- [更新日志](CHANGELOG.md) / [v2.0 发布说明](docs/release-notes-v2.0.md)
 - [评测集 v1](docs/eval-set-v1.md)
 - [评测与成本方法](docs/eval-method.md)
 - [产品需求文档 PRD](docs/VoxRec_PRD.md)
