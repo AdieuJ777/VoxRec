@@ -135,6 +135,25 @@ npm run dev                # http://localhost:5174
 
 启动后可访问 `GET /api/health` 查看前置检查：LLM/TTS/Search Key、FFmpeg、音频输出目录。前端会据此阻止明显缺配置的任务启动。
 
+### Docker 启动（可选）
+
+```bash
+cp backend/env.example backend/.env    # 填入 Key；FFMPEG_PATH 由 compose 覆盖
+docker compose up --build
+# 前端 http://localhost:5174，后端 http://localhost:8000
+```
+
+镜像自带静态 FFmpeg / ffprobe，宿主机无需安装；`backend/output` 挂载到宿主机；前端通过 nginx 同源代理 `/research`、`/api`、`/output`，SSE 不缓冲。构建期会下载约 40MB 的静态 FFmpeg。
+
+受限网络可把基础镜像指向镜像站：
+
+```bash
+PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.11-slim \
+NODE_IMAGE=docker.m.daocloud.io/library/node:20-alpine \
+NGINX_IMAGE=docker.m.daocloud.io/library/nginx:1.27-alpine \
+docker compose up --build
+```
+
 ### 关键环境变量
 
 - `LLM_API_KEY` / `LLM_BASE_URL`：大语言模型 API

@@ -203,3 +203,28 @@ job store / service 的既有用例仍由 `verify_job_store.py`、`verify_job_se
 - README 增加“代码分层”，明确 `pipeline / agent / agents / services / jobs` 五层职责。
 - `docs/v2.0-详细设计.md` §10 的模块签名与真实代码对齐：`create(topic, config_snapshot, source)`、`resolve_artifact`、`resume_stream`、pipeline mixins；删除未实现的 `jobs_output_dir`、`stream_audio_only`、`SummaryState.job_id` 等描述。
 - 全量 17 个离线脚本在收尾后仍全部通过。
+
+### D21 Docker 部署
+
+新增 `backend/Dockerfile`、`frontend/Dockerfile`、`frontend/nginx.conf`、`docker-compose.yml` 与两个 `.dockerignore`。
+
+设计：
+- backend 镜像从 `johnvansickle.com` 下载 **静态 FFmpeg 7.0.2**（`ffmpeg` + `ffprobe`），不依赖 apt / Debian 源，宿主机无需安装 FFmpeg；
+- frontend 用 node 构建、nginx 托管，`/research`、`/api`、`/output` 同源代理到 backend，关闭缓冲以支持 SSE；
+- 密钥通过 `backend/.env` 注入；`FFMPEG_PATH` 在 compose 中固定为 `/usr/local/bin/ffmpeg`，覆盖 Windows 路径；
+- 基础镜像可用 `PYTHON_IMAGE` / `NODE_IMAGE` / `NGINX_IMAGE` 覆盖，适配受限网络。
+
+本机实际验证（2026-12-13）：
+
+```text
+docker compose build        通过
+docker compose up -d        backend healthy, frontend healthy
+GET :8000/healthz           {"status":"ok"}
+GET :5174/healthz           {"status":"ok"}   # nginx 代理
+GET :5174/                   前端 HTML 正常
+GET :5174/api/health        200, blocking=false
+ffmpeg -version             7.0.2-static
+ffprobe -version            7.0.2-static
+```
+
+验证后已执行 `docker compose down`，镜像保留。

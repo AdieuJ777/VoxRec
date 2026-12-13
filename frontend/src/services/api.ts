@@ -1,5 +1,7 @@
+// 未显式配置时使用本地后端；显式配置为空串时表示同源（Docker/nginx 代理）
+const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL as string | undefined;
 const baseURL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+  configuredBaseUrl === undefined ? "http://localhost:8000" : configuredBaseUrl;
 
 export const API_BASE_URL = baseURL;
 

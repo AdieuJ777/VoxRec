@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.env
+output/
+voxrec.egg-info/
+.pytest_cache/
+.ruff_cache/

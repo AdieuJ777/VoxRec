@@ -1,6 +1,5 @@
-"""端到端冒烟测试：走 job + 流式入口跑完整工作流。"""
-
 # ruff: noqa: E402, I001
+"""端到端冒烟测试：走 job + 流式入口跑完整工作流。"""
 
 import sys
 from pathlib import Path
